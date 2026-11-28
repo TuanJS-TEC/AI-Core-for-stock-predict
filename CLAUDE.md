@@ -38,6 +38,11 @@ rangecast (`ai_core/models/rangecast`, `.venv`, no torch): 80% price band + vola
 regression; `eval` (R11, run once 2026-11-13: `docs/reports/rangecast_report.md`, do not rerun variants), `train` (bundle
 `data/rangecast/rangecast.joblib`, fit on `data/prices`), `predict` (SQLite `range_forecast`, rows never rewritten; cron step
 in `jobs/live_update.sh` after volcast).
+**Live is `rangecast-v2` since 2026-11-28** (31 symbols in `data/prices`, the web shows 23; owner approved a 4-session shadow
+instead of 10-15). R13 passed on the development region only, not an independent confirmation
+(`docs/reports/rangecast31_report.md`, do not rerun). v2 needs 28/31 symbols or nobody gets a row. Switch record, log,
+v1 bundle and patch: `data/deploy/2026-11-27-v2/`; the way back is in `docs/reports/rangecast31_release_readiness.md`.
+The web API is pinned with `FORECAST_MODEL_VERSION=rangecast-v2`, set on its start command, not in a file.
 
 TCBS active buy/sell share (`ai_core/fusion/tcbs_flow.py`, `~/.venv_6x`, needs a live TCBS session): the source keeps about one
 month, so `data/tcbs/supply_demand.parquet` grows only by running it every session; meant as a weekday 15:45 cron (not installed yet).
@@ -46,10 +51,16 @@ loader `ai_core/models/mmf/fund_quarter.py`. R12 (quarterly instead of annual fu
 `data/mmf/exp/r12/r12.md`) was run once on 2026-11-14: no proven gain, do not rerun variants.
 
 StockSenseVN (web app, sibling repo `../StockSenseVN`, Node 22 + PostgreSQL) shows our forecasts: `jobs/live_update.sh` runs
-`python -m ai_core.fusion.stocksense` after `ai_core.fusion.live`, pushing `range_forecast` (rangecast-v1, with the news snapshot
+`python -m ai_core.fusion.stocksense` after `ai_core.fusion.live`, pushing `range_forecast` (rangecast-v2 since 2026-11-28, with the news snapshot
 of `fusion_decision`) into its `market_batches`/`forecast_ranges`/`market_summary` (its migration 025). Since 2026-11-13 the web
 shows the volatility level and price range instead of up/hold/down; `fusion_decision` (decision-v1-trend) is no longer pushed
 (`stocksense.push` is kept, unused). The connection string is `STOCKSENSE_DATABASE_URL` in the git-ignored `.env`
-at the repo root; unset means skip. Changes made on the StockSenseVN side (uncommitted there): migration 022b (023 failed
+at the repo root; unset means skip.
+Since 2026-11-26 (StockSenseVN migration 027, needed by this code): `push_ranges` stores `news_status` (`ok` | `unsupported`
+= symbol outside `fusion.config.UNIVERSE` | `unavailable` = snapshot missing or no scored article in the 24 h before the
+cutoff) and only `ok` carries news; `stocksense_news` sets `symbols.news_tracked` from `config/companies.csv`. The web API
+also accepts `FORECAST_MODEL_VERSION` (unset = newest batch of any version); it is the same-day way back after a model
+switch, and the model side must go back too or the web shows old dates untagged. Deploy record and patches:
+`data/deploy/2026-11-26-news-status/`. Changes made on the StockSenseVN side (uncommitted there): migration 022b (023 failed
 on a fresh database), per-symbol newest forecast with a stale tag in `apps/api/src/market/repository.js`, and a
 "mô hình thử nghiệm" note for state 'experimental'. Its API runs on port 3100 here (3000 is taken).

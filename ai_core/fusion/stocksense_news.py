@@ -11,6 +11,7 @@ import os
 from datetime import timezone
 
 from ai_core.news import storage
+from ai_core.news.entities import load_aliases
 from ai_core.news.risk import risk_flags
 from .stocksense import connect
 
@@ -79,12 +80,28 @@ def push_news(sq, pg, model: str = MODEL) -> list[str]:
     return sorted(changed)
 
 
+def tracked_symbols() -> set[str]:
+    """The symbols whose news is collected and linked: config/companies.csv."""
+    return {r["symbol"] for r in load_aliases()}
+
+
+def mark_tracked(pg, tracked: set[str]) -> int:
+    """symbols.news_tracked (StockSenseVN migration 027), so the web can tell "not followed" from "no news"; returns how
+    many rows changed."""
+    if not tracked:
+        raise ValueError("empty company list: every symbol would be marked as not followed")
+    symbols = sorted(tracked)
+    return pg.execute("UPDATE symbols SET news_tracked = (symbol = ANY(%s)) WHERE news_tracked IS DISTINCT FROM (symbol = ANY(%s))",
+                      (symbols, symbols)).rowcount
+
+
 def main() -> None:
     url = os.environ.get("STOCKSENSE_DATABASE_URL")
     if not url:
         print("stocksense news: STOCKSENSE_DATABASE_URL not set, skip")
         return
     with connect(url) as pg:
+        mark_tracked(pg, tracked_symbols())
         changed = push_news(storage.connect(), pg)
     print(f"stocksense news: {len(changed)} symbols changed: {changed}")
 

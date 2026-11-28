@@ -22,10 +22,12 @@ Run: STOCKSENSE_DATABASE_URL=postgresql://... .venv/bin/python -m ai_core.fusion
 import json
 import os
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from ai_core.news import storage
-from .live import VERSION
+from ai_core.models.volcast.trial_forecast import CLOSE_UTC
+from . import config as C
+from .live import NLP_MODEL, VERSION
 from ai_core.models.rangecast.rangecast import VERSION as RANGE_VERSION
 
 LABEL = {"LONG": "up", "AVOID": "down", "NO_TRADE": "hold"}
@@ -99,14 +101,34 @@ def push(sq, pg, version: str = VERSION, since: str | None = None) -> int:
 
 
 COVERAGE = 0.8      # the band is the central 80% (rangecast.Q)
+# Longest quiet spell of the news pipeline before its snapshots stop being trusted. In the 30 days to 2026-11-26 the gaps
+# between scored articles stayed under 23 h, apart from one 47 h outage.
+# ponytail: one global heartbeat, so a single failing source goes unnoticed; use per-source collector health if that matters
+NEWS_IDLE_H = 24
+
+
+def news_context(sq, r) -> tuple:
+    """(news_status, has_news, sentiment_24h, risk_flags) for one range row joined to its snapshot (has_news is NULL
+    without one). Only "ok" carries news: "unsupported" = no snapshot is built for the symbol (config.UNIVERSE);
+    "unavailable" = it is built but is missing, or the pipeline scored nothing in the NEWS_IDLE_H hours before the cutoff,
+    so "no news" would not be a finding."""
+    if r["has_news"] is None:
+        return ("unavailable" if r["symbol"] in C.UNIVERSE else "unsupported"), False, None, []
+    cutoff = datetime.combine(date.fromisoformat(r["base_date"]), CLOSE_UTC)
+    window = [(cutoff - d).strftime("%Y-%m-%dT%H:%M:%SZ") for d in (timedelta(hours=NEWS_IDLE_H), timedelta(0))]
+    if not sq.execute("SELECT 1 FROM article_company_result WHERE nlp_model_version = ? AND processed_at BETWEEN ? AND ? LIMIT 1",
+                      (NLP_MODEL, *window)).fetchone():
+        return "unavailable", False, None, []
+    return "ok", bool(r["has_news"]), r["sentiment_mean_24h"], json.loads(r["risk_flags"] or "[]")
 
 
 def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None) -> int:
     """Insert the range_forecast rows of `version` (base_date >= `since`) that StockSenseVN does not have yet into
     forecast_ranges (its migration 025); returns how many were inserted. Same rules as `push`: only analysis_enabled
     symbols, a batch only when a row lands in it, stored rows are never changed. The news snapshot (has_news,
-    sentiment_mean_24h, risk_flags) is the one fusion.live stored for the same symbol, session and horizon; without it
-    the row says "no news". Nothing is written to `forecasts`: this model has no up/hold/down label."""
+    sentiment_mean_24h, risk_flags) is the one fusion.live stored for the same symbol, session and horizon;
+    news_status (see news_context, StockSenseVN migration 027) says whether it can be read at all. Nothing is written to
+    `forecasts`: this model has no up/hold/down label."""
     by_date = defaultdict(list)
     for r in sq.execute(
             """SELECT r.symbol, r.base_date, r.h, r.lo_pct, r.hi_pct, r.risk_level, d.has_news, d.sentiment_mean_24h, d.risk_flags
@@ -129,10 +151,10 @@ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None) 
                    RETURNING id""", (day, version)).fetchone()
             added = sum(pg.execute(
                 """INSERT INTO forecast_ranges (batch_id, symbol, horizon, low_pct, high_pct, coverage, risk_level,
-                                                has_news, sentiment_24h, risk_flags)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (batch_id, symbol, horizon) DO NOTHING""",
+                                                news_status, has_news, sentiment_24h, risk_flags)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (batch_id, symbol, horizon) DO NOTHING""",
                 (batch, r["symbol"], f"t{r['h']}", round(r["lo_pct"], 6), round(r["hi_pct"], 6), COVERAGE, r["risk_level"],
-                 bool(r["has_news"]), r["sentiment_mean_24h"], json.loads(r["risk_flags"] or "[]"))).rowcount for r in rows)
+                 *news_context(sq, r))).rowcount for r in rows)
             if added:
                 pg.execute("UPDATE market_batches SET batch_completed_at = now() WHERE id = %s", (batch,))
             inserted += added

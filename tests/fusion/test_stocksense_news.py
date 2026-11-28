@@ -2,12 +2,12 @@ import os
 
 import pytest
 
-from ai_core.fusion.stocksense_news import MODEL, push_news
+from ai_core.fusion.stocksense_news import MODEL, mark_tracked, push_news, tracked_symbols
 from ai_core.news import storage
 
 # DDL copied from StockSenseVN db/migrations/024_nlp_news.sql (+ a minimal symbols table).
 DDL = """
-CREATE TABLE symbols (symbol varchar(12) PRIMARY KEY);
+CREATE TABLE symbols (symbol varchar(12) PRIMARY KEY, news_tracked boolean);   -- migration 027
 CREATE TABLE nlp_news (
   symbol varchar(12) NOT NULL REFERENCES symbols(symbol) ON DELETE CASCADE,
   document_id text NOT NULL,
@@ -139,3 +139,20 @@ def test_new_symbol_gets_history(pg, sq):
     pg.execute("INSERT INTO symbols VALUES ('NVL')")
     assert push_news(sq, pg) == ["NVL"] and one(pg, "SELECT count(*) FROM nlp_news WHERE symbol = 'NVL'") == (1,)
     assert push_news(sq, pg) == []
+
+
+def test_mark_tracked_tells_the_web_which_symbols_have_news_collected(pg):
+    assert mark_tracked(pg, {"FPT", "ZZZ"}) == 2
+    assert pg.execute("SELECT symbol, news_tracked FROM symbols ORDER BY 1").fetchall() == [("FPT", True), ("VNM", False)]
+    assert mark_tracked(pg, {"FPT"}) == 0                       # nothing changed, nothing rewritten
+    assert mark_tracked(pg, {"FPT", "VNM"}) == 1
+
+
+def test_tracked_symbols_are_those_of_the_company_list():
+    got = tracked_symbols()
+    assert {"FPT", "GVR", "SAB"} <= got and not {"KDH", "VJC"} & got
+
+
+def test_mark_tracked_refuses_an_empty_list(pg):
+    with pytest.raises(ValueError):
+        mark_tracked(pg, set())

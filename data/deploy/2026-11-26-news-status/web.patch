@@ -1,0 +1,363 @@
+diff --git a/apps/api/src/market/forecast-range.test.js b/apps/api/src/market/forecast-range.test.js
+index 88709c3..f6ecadb 100644
+--- a/apps/api/src/market/forecast-range.test.js
++++ b/apps/api/src/market/forecast-range.test.js
+@@ -8,7 +8,7 @@ describe('forecastOf (price range, migration 025)', () => {
+   it('maps a forecast_ranges row to level, range and news context', () => {
+     expect(forecastOf(row, 't5')).toEqual({
+       riskLevel: 'high', range: { lowPct: -0.038, highPct: 0.036, coverage: 0.8 },
+-      news: { hasNews: true, sentiment24h: -0.31, riskFlags: ['sanction'] },
++      news: { status: 'ok', hasNews: true, sentiment24h: -0.31, riskFlags: ['sanction'] },
+       dataDate: '2026-11-12', baseClose: 46950, stale: false, label: null, probabilities: null, confidence: null,
+     });
+   });
+@@ -18,7 +18,7 @@ describe('forecastOf (price range, migration 025)', () => {
+   });
+   it('keeps a missing sentiment null and a missing flag list empty', () => {
+     const f = forecastOf({ ...row, t5_sentiment: null, t5_flags: null, t5_has_news: false, t5_stale: true }, 't5');
+-    expect(f.news).toEqual({ hasNews: false, sentiment24h: null, riskFlags: [] });
++    expect(f.news).toEqual({ status: 'ok', hasNews: false, sentiment24h: null, riskFlags: [] });
+     expect(f.stale).toBe(true);
+   });
+   it('leaves baseClose null while the forecast session has no stored close', () => {
+diff --git a/apps/api/src/market/news-flags.test.js b/apps/api/src/market/news-flags.test.js
+new file mode 100644
+index 0000000..9905efa
+--- /dev/null
++++ b/apps/api/src/market/news-flags.test.js
+@@ -0,0 +1,34 @@
++import { describe, expect, it } from 'vitest';
++import { createPostgresMarketRepository, forecastOf } from './repository.js';
++
++const symbolRow = { symbol: 'KDH', name: 'x', exchange: 'HOSE', industry: null, analysis_enabled: false, indices: [], close_price: 1, price_date: '2026-11-26', price_source: 'ssi', change_percent: 0 };
++async function detail(flagRow) {
++  const pool = { query: async (sql) => ({ rows: sql.includes('recent_news') ? [flagRow] : [symbolRow] }) };
++  return createPostgresMarketRepository(pool, { modelVersion: null }).symbol('KDH');
++}
++
++describe('news flags of a symbol', () => {
++  it('does not report missing news for a symbol whose news is not followed', async () => {
++    const got = await detail({ latest_session: null, recent_news: 0, news_tracked: false });
++    expect(got.dataFlags).toMatchObject({ newsTracked: false, missingNews: false });
++    expect(got.dataStatus).not.toBe('missing_news');
++  });
++  it('reports missing news for a followed symbol without recent articles', async () => {
++    const got = await detail({ latest_session: null, recent_news: 0, news_tracked: true });
++    expect(got.dataFlags).toMatchObject({ newsTracked: true, missingNews: true });
++  });
++  it('treats a symbol AI_Core has not reported yet as before', async () => {
++    const got = await detail({ latest_session: null, recent_news: 0, news_tracked: null });
++    expect(got.dataFlags).toMatchObject({ newsTracked: true, missingNews: true });
++  });
++});
++
++describe('news status of a forecast', () => {
++  const row = { t5_level: 'low', t5_low: '-0.01', t5_high: '0.01', t5_coverage: '0.8', t5_has_news: false, t5_date: '2026-11-26' };
++  it('passes the stored status through', () => {
++    expect(forecastOf({ ...row, t5_news_status: 'unsupported' }, 't5').news.status).toBe('unsupported');
++  });
++  it('reads rows stored before migration 027 as summarised (all of them had a snapshot)', () => {
++    expect(forecastOf({ ...row, t5_news_status: null }, 't5').news.status).toBe('ok');
++  });
++});
+diff --git a/apps/api/src/market/repository.js b/apps/api/src/market/repository.js
+index 9f7b886..7cccf6e 100644
+--- a/apps/api/src/market/repository.js
++++ b/apps/api/src/market/repository.js
+@@ -85,16 +85,24 @@ export function createFixtureMarketRepository() {
+   };
+ }
+ 
+-export function createPostgresMarketRepository(pool) {
++// FORECAST_MODEL_VERSION pins the model version the app reads (unset: the newest batch of any version). It is the
++// way back after a model switch: stored batches are immutable and the newest one wins otherwise.
++export function createPostgresMarketRepository(pool, { modelVersion = process.env.FORECAST_MODEL_VERSION || null } = {}) {
++  if (modelVersion && !/^[a-z0-9][a-z0-9.-]*$/.test(modelVersion)) {
++    throw new Error(`FORECAST_MODEL_VERSION is not a model version: ${modelVersion}`);
++  }
++  const served = modelVersion ? `WHERE model_version = '${modelVersion}' ` : '';
++  const latestCte = latestBatchCte(served);
++  const symbolSelect = symbolSelectSql(latestCte);
+   async function latestBatch(client = pool) {
+     const { rows } = await client.query(`SELECT id, to_char(data_date, 'YYYY-MM-DD') AS data_date,
+       batch_completed_at, model_version, state, source_status
+-      FROM market_batches ORDER BY data_date DESC, id DESC LIMIT 1`);
++      FROM market_batches ${served}ORDER BY data_date DESC, id DESC LIMIT 1`);
+     return rows[0] ?? null;
+   }
+ 
+   // FR-M2-07: a symbol's data is "stale" when its last bar is older than the market's last session,
+-  // and "missing news" when the default news list (VN days today-7..today) is empty.
++  // and "missing news" when the default news list (VN days today-7..today) is empty although its news is followed.
+   async function readSymbol(symbol) {
+     const { rows } = await pool.query(`${symbolSelect}
+       WHERE price.close_price IS NOT NULL AND s.symbol = $1 AND s.is_enabled = true LIMIT 1`, [symbol.toUpperCase()]);
+@@ -103,11 +111,13 @@ export function createPostgresMarketRepository(pool) {
+     const window = defaultWindow(new Date());
+     const { rows: flags } = await pool.query(`SELECT
+         (SELECT max(trade_date)::text FROM daily_prices WHERE source = 'ssi') AS market_date,
+-        (SELECT count(*)::integer FROM nlp_news WHERE symbol = $1 AND published_at >= $2 AND published_at < $3) AS recent_news`, [item.symbol, window.start, window.end]);
++        (SELECT count(*)::integer FROM nlp_news WHERE symbol = $1 AND published_at >= $2 AND published_at < $3) AS recent_news,
++        (SELECT news_tracked FROM symbols WHERE symbol = $1) AS news_tracked`, [item.symbol, window.start, window.end]);
+     const stalePrice = Boolean(flags[0].market_date && item.priceDate && item.priceDate < flags[0].market_date);
+     const recentNews = flags[0].recent_news;
+-    const missingNews = recentNews === 0;
+-    return { ...item, dataFlags: { stalePrice, missingNews, recentNews }, dataStatus: stalePrice ? 'stale' : missingNews ? 'missing_news' : 'complete' };
++    const newsTracked = flags[0].news_tracked !== false;
++    const missingNews = newsTracked && recentNews === 0;
++    return { ...item, dataFlags: { stalePrice, newsTracked, missingNews, recentNews }, dataStatus: stalePrice ? 'stale' : missingNews ? 'missing_news' : 'complete' };
+   }
+ 
+   async function enabledSymbol(code) {
+@@ -223,7 +233,7 @@ export function createPostgresMarketRepository(pool) {
+     symbol: readSymbol,
+     // End-of-day price board: last two bars per enabled symbol give reference, ceiling and floor.
+     async board() {
+-      const { rows } = await pool.query(`WITH ${LATEST_BATCH}
++      const { rows } = await pool.query(`WITH ${latestCte}
+         SELECT s.symbol, s.name, s.exchange, s.industry, s.analysis_enabled, ${INDICES_SQL}, bars.items AS bars,
+           ${FORECAST_COLS}
+         FROM symbols s
+@@ -304,7 +314,7 @@ export function createPostgresMarketRepository(pool) {
+   };
+ }
+ 
+-const LATEST_BATCH = 'latest AS (SELECT id, data_date, model_version FROM market_batches ORDER BY data_date DESC, id DESC LIMIT 1)';
++const latestBatchCte = (served) => `latest AS (SELECT id, data_date, model_version FROM market_batches ${served}ORDER BY data_date DESC, id DESC LIMIT 1)`;
+ // SDD AC-06/28: a symbol missing from the newest batch (its price sync failed, or the model skipped it) keeps its newest
+ // forecast of the same model version from the last 7 days, tagged stale, instead of showing nothing.
+ // Since migration 025 a forecast is the model's 80% price range and volatility level (forecast_ranges), not an
+@@ -312,7 +322,7 @@ const LATEST_BATCH = 'latest AS (SELECT id, data_date, model_version FROM market
+ // The band is a return on the close of the forecast's own session, so that close travels with it as base_close; it is
+ // null while the price sync has not stored that session yet (clients then show the band in % only, never on another close).
+ const forecastJoin = (h) => `LEFT JOIN LATERAL (
+-    SELECT r.risk_level, r.low_pct, r.high_pct, r.coverage, r.has_news, r.sentiment_24h, r.risk_flags,
++    SELECT r.risk_level, r.low_pct, r.high_pct, r.coverage, r.news_status, r.has_news, r.sentiment_24h, r.risk_flags,
+       b.data_date::text AS data_date, b.data_date < latest.data_date AS stale,
+       (SELECT p.close FROM daily_prices p WHERE p.symbol = r.symbol AND p.trade_date = b.data_date) AS base_close
+     FROM forecast_ranges r JOIN market_batches b ON b.id = r.batch_id
+@@ -323,16 +333,17 @@ const forecastJoin = (h) => `LEFT JOIN LATERAL (
+ const FORECAST_JOINS = `${forecastJoin('t2')}\n  ${forecastJoin('t5')}`;
+ const FORECAST_COLS = ['t2', 't5'].map((h) => { const f = `f${h.slice(1)}`;
+   return `${f}.risk_level AS ${h}_level, ${f}.low_pct AS ${h}_low, ${f}.high_pct AS ${h}_high, ${f}.coverage AS ${h}_coverage, `
+-    + `${f}.has_news AS ${h}_has_news, ${f}.sentiment_24h AS ${h}_sentiment, ${f}.risk_flags AS ${h}_flags, `
++    + `${f}.news_status AS ${h}_news_status, ${f}.has_news AS ${h}_has_news, ${f}.sentiment_24h AS ${h}_sentiment, ${f}.risk_flags AS ${h}_flags, `
+     + `${f}.data_date AS ${h}_date, ${f}.stale AS ${h}_stale, ${f}.base_close AS ${h}_base_close`; }).join(',\n    ');
+ // dataDate is the session the forecast was made on; due dates count from it, not from the newest batch.
+ export const forecastOf = (row, h) => (row[`${h}_level`] ? { riskLevel: row[`${h}_level`],
+   range: { lowPct: number(row[`${h}_low`]), highPct: number(row[`${h}_high`]), coverage: number(row[`${h}_coverage`]) },
+-  news: { hasNews: Boolean(row[`${h}_has_news`]), sentiment24h: number(row[`${h}_sentiment`]), riskFlags: row[`${h}_flags`] ?? [] },
++  // news_status NULL: stored before migration 027, when every pushed row had a news snapshot.
++  news: { status: row[`${h}_news_status`] ?? 'ok', hasNews: Boolean(row[`${h}_has_news`]), sentiment24h: number(row[`${h}_sentiment`]), riskFlags: row[`${h}_flags`] ?? [] },
+   dataDate: row[`${h}_date`], baseClose: number(row[`${h}_base_close`]), stale: Boolean(row[`${h}_stale`]),
+   label: null, probabilities: null, confidence: null } : null);
+ 
+-const symbolSelect = `WITH ${LATEST_BATCH}
++const symbolSelectSql = (latestCte) => `WITH ${latestCte}
+   SELECT s.symbol, s.name, s.exchange, s.industry, s.analysis_enabled, ${INDICES_SQL}, latest.id AS batch_id,
+     ${FORECAST_COLS},
+     price.close_price, price.price_date, price.price_source, price.change_percent, price.average_turnover_20d
+diff --git a/apps/api/src/market/served-version.test.js b/apps/api/src/market/served-version.test.js
+new file mode 100644
+index 0000000..4b3c0a8
+--- /dev/null
++++ b/apps/api/src/market/served-version.test.js
+@@ -0,0 +1,34 @@
++import { describe, expect, it } from 'vitest';
++import { createPostgresMarketRepository } from './repository.js';
++
++const batch = { id: 7, data_date: '2026-11-25', model_version: 'rangecast-v1', batch_completed_at: new Date(0), state: 'experimental', source_status: 'ai_core' };
++
++// every SQL text that picks "the newest batch", from every repository method that does it
++async function newestBatchQueries(options) {
++  const seen = [];
++  const pool = { query: async (sql) => { seen.push(sql); return { rows: /FROM market_batches ORDER BY|FROM market_batches WHERE/.test(sql) && /^SELECT id/.test(sql) ? [batch] : [] }; } };
++  const repo = createPostgresMarketRepository(pool, options);
++  for (const call of [() => repo.status(), () => repo.summary(), () => repo.symbols(), () => repo.board(),
++    () => repo.screener?.({}), () => repo.symbol('FPT'), () => repo.industries?.()]) {
++    try { await call(); } catch { /* empty fake rows: only the SQL matters here */ }
++  }
++  return seen.filter((sql) => sql.includes('FROM market_batches'));
++}
++
++describe('served forecast version', () => {
++  it('without a setting picks the newest batch of any version, as before', async () => {
++    const queries = await newestBatchQueries({ modelVersion: null });
++    expect(queries.length).toBeGreaterThan(2);
++    for (const sql of queries) expect(sql).toMatch(/FROM market_batches ORDER BY data_date DESC, id DESC LIMIT 1/);
++  });
++  it('with a setting every such query only sees batches of that version', async () => {
++    const queries = await newestBatchQueries({ modelVersion: 'rangecast-v1' });
++    expect(queries.length).toBeGreaterThan(2);
++    for (const sql of queries) expect(sql).toMatch(/FROM market_batches WHERE model_version = 'rangecast-v1' ORDER BY data_date DESC, id DESC LIMIT 1/);
++  });
++  it('refuses to start on a value that is not a model version', () => {
++    for (const bad of ["x' OR '1'='1", 'rangecast v1', 'Rangecast-v1;']) {
++      expect(() => createPostgresMarketRepository({}, { modelVersion: bad })).toThrow(/FORECAST_MODEL_VERSION/);
++    }
++  });
++});
+diff --git a/apps/web/src/features/symbol-detail/SymbolDetailPage.jsx b/apps/web/src/features/symbol-detail/SymbolDetailPage.jsx
+index 6569bfd..4abfc7a 100644
+--- a/apps/web/src/features/symbol-detail/SymbolDetailPage.jsx
++++ b/apps/web/src/features/symbol-detail/SymbolDetailPage.jsx
+@@ -14,6 +14,7 @@ import { ForecastCard } from '../../components/forecast.jsx';
+ import { RANGE_CAPTION } from '@stocksense/core/labels';
+ import { NlpNewsItem } from './NlpNewsItem.jsx';
+ import { useNlpNews } from './useNlpNews.js';
++import { newsUntracked, untrackedNewsText } from '@stocksense/core/labels';
+ 
+ const money = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
+ const billions = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+@@ -182,10 +183,10 @@ export function SymbolDetailPage({ symbol }) {
+       <div className="fcs"><ForecastCard horizon="t2" forecast={t2} dueDate={addTradingDays(t2?.dataDate ?? status?.dataDate, 2, status?.holidays)} {...fcPrice} /><ForecastCard horizon="t5" forecast={t5} dueDate={addTradingDays(t5?.dataDate ?? status?.dataDate, 5, status?.holidays)} {...fcPrice} /></div>
+       <div className="grid g2">
+         <section className="card"><div className="card-h"><h2>Tin mới nhất</h2><button className="btn sm" type="button" onClick={() => setTab('news')}>Xem tất cả</button></div>
+-          <div className="news">{nlp.recent?.items.slice(0, 3).map(newsItem)}{!nlp.recent && <p className="muted">Đang tải tin…</p>}{nlp.recent && !nlp.recent.items.length && <p className="muted">Chưa có tin nào của mã {symbol} trong 7 ngày gần nhất.</p>}</div></section>
++          <div className="news">{nlp.recent?.items.slice(0, 3).map(newsItem)}{!nlp.recent && <p className="muted">Đang tải tin…</p>}{nlp.recent && !nlp.recent.items.length && <p className="muted">{newsUntracked(detail) ? untrackedNewsText(symbol) : `Chưa có tin nào của mã ${symbol} trong 7 ngày gần nhất.`}</p>}</div></section>
+         <section className="card"><div className="card-h"><h2>Trạng thái dữ liệu</h2></div>
+           <dl className="kv"><dt>Giá</dt><dd>{prices.sourceStatus !== 'live' ? <span className="chip hold">Dữ liệu minh họa</span> : detail.dataFlags?.stalePrice ? <span className="chip down">Dữ liệu cũ · {formatDate(quote.date)}</span> : <span className="chip up">SSI · {formatDate(quote.date)}</span>}</dd>
+-            <dt>Tin tức</dt><dd>{detail.dataFlags?.missingNews ? <span className="chip hold">Thiếu tin 7 ngày gần nhất</span> : <span className="chip up">{detail.dataFlags?.recentNews ?? 0} bài</span>}</dd>
++            <dt>Tin tức</dt><dd>{newsUntracked(detail) ? <span className="chip hold">Chưa theo dõi tin</span> : detail.dataFlags?.missingNews ? <span className="chip hold">Thiếu tin 7 ngày gần nhất</span> : <span className="chip up">{detail.dataFlags?.recentNews ?? 0} bài</span>}</dd>
+             <dt>Dự báo</dt><dd>{status?.state === 'demo' ? <span className="chip hold">Dữ liệu mẫu</span> : status?.state === 'experimental' ? <span className="chip hold">Thử nghiệm · {status?.modelVersion}</span> : <span className="chip up">Mô hình {status?.modelVersion}</span>}</dd>
+             <dt>Batch</dt><dd className="num">{status?.batchCompletedAt ? dateTime.format(new Date(status.batchCompletedAt)) : '—'}</dd></dl>
+           <div className="small muted" style={{ marginTop: 12 }}>Phần “Vì sao?” và “Điều gì có thể làm dự báo sai” sẽ có khi mô hình AI và giải thích (SHAP) sẵn sàng.</div></section>
+@@ -199,7 +200,7 @@ export function SymbolDetailPage({ symbol }) {
+         {newsRange && <button className="btn sm" type="button" onClick={() => setNewsRange(null)}>Bỏ lọc</button>}</div></div>
+       {nlp.error && <div className="note bad" role="alert">{nlp.error}</div>}
+       <div className="news">{nlp.ranged?.items.map(newsItem)}
+-        {!nlp.ranged ? !nlp.error && <p className="muted">Đang tải tin…</p> : !nlp.ranged.items.length && <p className="muted">Không có tin của mã {symbol} trong khoảng ngày đã chọn.</p>}</div>
++        {!nlp.ranged ? !nlp.error && <p className="muted">Đang tải tin…</p> : !nlp.ranged.items.length && <p className="muted">{newsUntracked(detail) ? untrackedNewsText(symbol) : `Không có tin của mã ${symbol} trong khoảng ngày đã chọn.`}</p>}</div>
+       <div className="small muted" style={{ marginTop: 8 }}>Mới nhất trước. Cảm xúc chấm bằng PhoBERT (AI_Core).</div>
+     </section>}
+ 
+@@ -219,9 +220,10 @@ export function SymbolDetailPage({ symbol }) {
+ // FR-M2-07: data completeness of the symbol (price freshness, recent news).
+ function DataStatusChips({ flags }) {
+   if (!flags) return <span className="muted">—</span>;
+-  if (!flags.stalePrice && !flags.missingNews) return <span className="chip up">Đầy đủ</span>;
++  if (!flags.stalePrice && !flags.missingNews && flags.newsTracked !== false) return <span className="chip up">Đầy đủ</span>;
+   return <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+     {flags.stalePrice && <span className="chip down">Dữ liệu cũ</span>}
+     {flags.missingNews && <span className="chip hold">Thiếu tin</span>}
++    {flags.newsTracked === false && <span className="chip hold">Chưa theo dõi tin</span>}
+   </span>;
+ }
+diff --git a/apps/web/src/features/symbol-detail/SymbolQuickView.jsx b/apps/web/src/features/symbol-detail/SymbolQuickView.jsx
+index 14a65dd..321030e 100644
+--- a/apps/web/src/features/symbol-detail/SymbolQuickView.jsx
++++ b/apps/web/src/features/symbol-detail/SymbolQuickView.jsx
+@@ -17,6 +17,7 @@ import { CandleChart } from './CandleChart.jsx';
+ import { NlpNewsItem } from './NlpNewsItem.jsx';
+ import { useIntradayBars } from './useIntradayBars.js';
+ import { useNlpNews } from './useNlpNews.js';
++import { newsUntracked, untrackedNewsText } from '@stocksense/core/labels';
+ 
+ const money = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
+ const billions = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+@@ -262,7 +263,7 @@ export function SymbolQuickView({ symbol }) {
+             {nlp.error && <div className="note bad" role="alert">{nlp.error}</div>}
+             {nlp.recent?.items.map((item) => <NlpNewsItem key={item.id} item={item} symbol={symbol} open={openNews.has(item.id)} onToggle={() => toggleNews(item.id)} />)}
+             {!nlp.recent && !nlp.error && <p className="muted">Đang tải tin…</p>}
+-            {nlp.recent && !nlp.recent.items.length && <p className="muted">Chưa có tin nào của mã {symbol} trong 7 ngày gần nhất.</p>}
++            {nlp.recent && !nlp.recent.items.length && <p className="muted">{newsUntracked(detail) ? untrackedNewsText(symbol) : `Chưa có tin nào của mã ${symbol} trong 7 ngày gần nhất.`}</p>}
+           </div>}
+         </div>
+       </>}
+diff --git a/db/migrations/027_news_status.sql b/db/migrations/027_news_status.sql
+new file mode 100644
+index 0000000..bebeb2a
+--- /dev/null
++++ b/db/migrations/027_news_status.sql
+@@ -0,0 +1,6 @@
++-- News status, filled by AI_Core, so the app can tell "no news" from "news not summarised" and "not followed".
++-- forecast_ranges.news_status: ai_core.fusion.stocksense (news_context). NULL = rows stored before this migration; every
++-- one of them had a news snapshot, so the API reads NULL as 'ok'.
++ALTER TABLE forecast_ranges ADD COLUMN news_status text CHECK (news_status IN ('ok', 'unsupported', 'unavailable'));
++-- symbols.news_tracked: ai_core.fusion.stocksense_news. NULL = not reported yet, treated as followed.
++ALTER TABLE symbols ADD COLUMN news_tracked boolean;
+diff --git a/openapi.yaml b/openapi.yaml
+index 37e8faa..b05eb33 100644
+--- a/openapi.yaml
++++ b/openapi.yaml
+@@ -1680,8 +1680,9 @@ components:
+         news:
+           type: object
+           description: News snapshot of the forecast session; context only, not an input of the band
+-          required: [hasNews, sentiment24h, riskFlags]
++          required: [status, hasNews, sentiment24h, riskFlags]
+           properties:
++            status: { type: string, enum: [ok, unsupported, unavailable], description: 'ok: the news was summarised, so hasNews false means none was found. unsupported: no news summary is built for this symbol. unavailable: the news job did not deliver for this session. Unless ok, hasNews is false, sentiment24h null and riskFlags empty' }
+             hasNews: { type: boolean, description: 'Any news in the last 72 hours' }
+             sentiment24h: { type: [number, 'null'], description: 'Mean sentiment of the last 24 hours, -1..1; null without news in 24h' }
+             riskFlags: { type: array, items: { type: string } }
+@@ -1701,7 +1702,7 @@ components:
+         industry: { type: [string, 'null'] }
+         indices: { $ref: '#/components/schemas/IndexGroups' }
+         analysisEnabled: { type: boolean, description: 'false = display-only symbol: prices and news only, no forecast' }
+-        dataFlags: { type: object, properties: { stalePrice: { type: boolean }, missingNews: { type: boolean }, recentNews: { type: integer, description: 'NLP-scored articles in the last 7 days' } } }
++        dataFlags: { type: object, properties: { stalePrice: { type: boolean }, newsTracked: { type: boolean, description: 'false: the news of this symbol is not collected; missingNews is then false' }, missingNews: { type: boolean }, recentNews: { type: integer, description: 'NLP-scored articles in the last 7 days' } } }
+         closePrice: { type: number }
+         priceDate: { type: [string, 'null'], format: date }
+         priceDataStatus: { type: string, enum: [live, demo, unavailable] }
+diff --git a/packages/core/src/labels/forecast.js b/packages/core/src/labels/forecast.js
+index e9226ee..e84a888 100644
+--- a/packages/core/src/labels/forecast.js
++++ b/packages/core/src/labels/forecast.js
+@@ -37,6 +37,9 @@ const NEUTRAL = 0.1; // |sentiment| below this reads as neutral (AI_Core fusion.
+ // One line of context beside a forecast. It only says whether the tone of the news and the day's move point the same
+ // way: news did not predict direction in AI_Core's tests, so the wording never claims a cause.
+ export function newsContext(news, changePercent) {
++  // news.status (migration 027): only 'ok' (or none, from an older API) may say anything about the news itself.
++  if (news?.status === 'unsupported') return 'Chưa tổng hợp tin cho dự báo của mã này';
++  if (news?.status === 'unavailable') return 'Chưa có dữ liệu tin cho phiên dự báo này';
+   if (!news?.hasNews) return 'Không có tin trong 72 giờ';
+   const s = news.sentiment24h;
+   if (s == null) return 'Có tin trong 72 giờ, không có tin trong 24 giờ';
+@@ -47,6 +50,11 @@ export function newsContext(news, changePercent) {
+   return tone && move ? `${head}, ${tone === move ? 'cùng chiều' : 'trái chiều'} với biến động giá hôm nay` : head;
+ }
+ 
++// A symbol whose news is not collected has an empty list for that reason alone: reported by the API for database
++// symbols (dataFlags.newsTracked), and always true of a symbol outside the database, which has no news rows at all.
++export const newsUntracked = (detail) => Boolean(detail?.external || detail?.dataFlags?.newsTracked === false);
++export const untrackedNewsText = (symbol) => `Hệ thống chưa theo dõi tin của mã ${symbol}.`;
++
+ // Trade Plan hint: the edge of the T+5 band on the losing side of the plan, as a whole price; the user may overwrite it.
+ export function stopFromRange(side, close, forecast) {
+   const band = rangePrices(close, forecast?.range);
+diff --git a/packages/core/src/labels/news-status.test.js b/packages/core/src/labels/news-status.test.js
+new file mode 100644
+index 0000000..2dfa3a8
+--- /dev/null
++++ b/packages/core/src/labels/news-status.test.js
+@@ -0,0 +1,29 @@
++import { describe, expect, it } from 'vitest';
++import { newsContext, newsUntracked, untrackedNewsText } from './forecast.js';
++
++describe('news line of a forecast, by news.status', () => {
++  const none = { hasNews: false, sentiment24h: null, riskFlags: [] };
++  it('says "no news" only when the news was really summarised', () => {
++    expect(newsContext({ ...none, status: 'ok' }, 1)).toBe('Không có tin trong 72 giờ');
++    expect(newsContext(none, 1)).toBe('Không có tin trong 72 giờ'); // older API without status
++  });
++  it('says the symbol has no news summary, never "no news"', () => {
++    expect(newsContext({ ...none, status: 'unsupported' }, 1)).toBe('Chưa tổng hợp tin cho dự báo của mã này');
++  });
++  it('says the data of the session is not available when the news job did not deliver', () => {
++    expect(newsContext({ ...none, status: 'unavailable' }, 1)).toBe('Chưa có dữ liệu tin cho phiên dự báo này');
++  });
++});
++
++describe('symbols whose news is not followed', () => {
++  it('is true for a database symbol reported as not followed, and for a symbol outside the database', () => {
++    expect(newsUntracked({ dataFlags: { newsTracked: false } })).toBe(true);
++    expect(newsUntracked({ external: true })).toBe(true);
++  });
++  it('is false when followed, unknown, or still loading', () => {
++    for (const detail of [{ dataFlags: { newsTracked: true } }, { dataFlags: {} }, {}, null, undefined]) expect(newsUntracked(detail)).toBe(false);
++  });
++  it('words it as a limit of the system, not as an absence of news', () => {
++    expect(untrackedNewsText('KDH')).toBe('Hệ thống chưa theo dõi tin của mã KDH.');
++  });
++});

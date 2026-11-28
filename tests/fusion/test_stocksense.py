@@ -78,10 +78,11 @@ CREATE TABLE forecast_ranges (
   coverage numeric(4, 3) NOT NULL CHECK (coverage > 0 AND coverage < 1),
   risk_level text NOT NULL CHECK (risk_level IN ('low', 'normal', 'high')),
   has_news boolean NOT NULL DEFAULT false, sentiment_24h real, risk_flags text[] NOT NULL DEFAULT '{}',
+  news_status text CHECK (news_status IN ('ok', 'unsupported', 'unavailable')),   -- migration 027
   created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (batch_id, symbol, horizon));
 ALTER TABLE market_summary ADD COLUMN vol_low integer NOT NULL DEFAULT 0, ADD COLUMN vol_normal integer NOT NULL DEFAULT 0,
   ADD COLUMN vol_high integer NOT NULL DEFAULT 0;
-INSERT INTO symbols VALUES ('FPT', true), ('BID', false), ('VNM', true);
+INSERT INTO symbols VALUES ('FPT', true), ('BID', false), ('VNM', true), ('KDH', true);
 """
 
 
@@ -231,8 +232,23 @@ def rng(**kw):
     return r
 
 
-def sq_ranges(ranges, decisions=()):
+def scored(sq, processed_at, model="baseline-tfidf-lr-v1"):
+    """One article result: the sign that the news pipeline was working at processed_at."""
+    sq.execute("INSERT OR IGNORE INTO document VALUES (?,?,?,?,?)", (f"d-{processed_at}", "cafef", f"https://x/{processed_at}", "news", processed_at))
+    sq.execute("""INSERT OR IGNORE INTO document_version (document_version_id, document_id, content_hash, title, original_text,
+                  normalized_text, published_at, version_first_seen_at, raw_object_key, is_representative)
+                  VALUES (?,?,?,?,?,?,?,?,?,?)""",
+               (f"v-{processed_at}", f"d-{processed_at}", f"h-{processed_at}", "t", "o", "n", processed_at, processed_at, "k", 1))
+    sq.execute("""INSERT INTO article_company_result (result_id, document_version_id, target_entity_id, symbol, relation,
+                  sentence_ids, passage_text, p_pos, p_neu, p_neg, uncertain, nlp_model_version, processed_at)
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               (f"r-{processed_at}-{model}", f"v-{processed_at}", "VCB", "VCB", "direct", "[]", "x", 0.1, 0.8, 0.1, 0, model, processed_at))
+
+
+def sq_ranges(ranges, decisions=(), processed=("2026-11-12T06:00:00Z",)):
     c = sq_with(*decisions)
+    for at in processed:
+        scored(c, at)
     for r in ranges:
         c.execute(f"INSERT INTO range_forecast ({','.join(r)}) VALUES ({','.join('?' * len(r))})", list(r.values()))
     return c
@@ -250,9 +266,44 @@ def test_push_ranges_writes_batch_ranges_and_level_counts(pg):
     assert one(pg, "SELECT count(*) FROM forecasts") == (0,)
 
 
-def test_push_ranges_without_a_decision_row_has_no_news_context(pg):
+NEWS = "SELECT news_status, has_news, sentiment_24h, risk_flags FROM forecast_ranges"
+
+
+def test_push_ranges_marks_news_ok_when_the_snapshot_found_none(pg):
+    assert push_ranges(sq_ranges([rng()], [row(h=5, has_news=0)]), pg) == 1
+    assert one(pg, NEWS) == ("ok", False, None, [])
+
+
+def test_push_ranges_marks_news_ok_and_keeps_the_snapshot(pg):
+    assert push_ranges(sq_ranges([rng()], [row(h=5, has_news=1, sentiment_mean_24h=0.5)]), pg) == 1
+    assert one(pg, NEWS) == ("ok", True, 0.5, [])
+
+
+def test_push_ranges_marks_a_symbol_outside_the_snapshot_set_unsupported(pg):
+    assert push_ranges(sq_ranges([rng(symbol="KDH")]), pg) == 1
+    assert one(pg, NEWS) == ("unsupported", False, None, [])
+
+
+def test_push_ranges_marks_a_missing_snapshot_of_a_supported_symbol_unavailable(pg):
     assert push_ranges(sq_ranges([rng()]), pg) == 1
-    assert one(pg, "SELECT has_news, sentiment_24h, risk_flags FROM forecast_ranges") == (False, None, [])
+    assert one(pg, NEWS) == ("unavailable", False, None, [])
+
+
+@pytest.mark.parametrize("processed,status", [
+    ((), "unavailable"), (("2026-11-11T07:59:59Z",), "unavailable"), (("2026-11-11T08:00:00Z",), "ok"),
+    (("2026-11-12T08:00:00Z",), "ok"), (("2026-11-12T08:00:01Z",), "unavailable")],
+    ids=["never", "just_over_24h_before_cutoff", "24h_before_cutoff", "at_cutoff", "only_after_cutoff"])
+def test_push_ranges_does_not_trust_a_snapshot_when_the_news_pipeline_was_idle(pg, processed, status):
+    sq = sq_ranges([rng()], [row(h=5, has_news=1, sentiment_mean_24h=0.5, risk_flags='["sanction"]')], processed)
+    assert push_ranges(sq, pg) == 1
+    assert one(pg, NEWS) == ((status, True, 0.5, ["sanction"]) if status == "ok" else (status, False, None, []))
+
+
+def test_results_of_another_nlp_model_do_not_prove_the_pipeline_worked(pg):
+    sq = sq_ranges([rng()], [row(h=5, has_news=0)], processed=())
+    scored(sq, "2026-11-12T06:00:00Z", model="phobert-phobert-v1")
+    push_ranges(sq, pg)
+    assert one(pg, NEWS)[0] == "unavailable"
 
 
 def test_push_ranges_is_idempotent_and_keeps_stored_numbers(pg):

@@ -86,6 +86,9 @@ chốt**, vì máy ảo dùng chung tài nguyên với LM Studio.
   Tailscale. Ngoại lệ trên máy thật: DNS và DHCP của mạng ảo.
 - Ra ngoài: chỉ DNS và tải source, dependency. (Cách hiểu của người triển khai: TCP 80/443 tới địa chỉ công cộng,
   chặn mọi dải địa chỉ riêng; không lập danh sách IP cho từng CDN.)
+- Mạng và cầu mạng **riêng** cho CI (luật áp theo cầu mạng). Kiểm kê LAN, VPN, route nội bộ trước khi chốt luật.
+- Trong pilot, máy ảo **khởi động thủ công**, chỉ sau khi xác nhận bảng luật đã nạp; chưa bật autostart.
+- Khóa host SSH lấy từ console hoặc đĩa của máy khách (không phải `ssh-keyscan`); credential nối agent ở scope `System`.
 - Máy ảo NAT mặc định **vẫn tới được** dịch vụ nghe trên mọi địa chỉ của máy thật, nên các luật trên là bắt buộc.
 - User chạy agent không có `sudo`; không mount thư mục máy thật; không nhận credential production.
 - Controller giữ 0 executor.
@@ -164,7 +167,7 @@ AI_Core theo cùng quy trình, thêm hai điều kiện: cài được dependenc
 ### Mốc 0: cô lập máy ảo (trước build đầu tiên)
 Jenkins chạy được một job tối giản trên agent. Từ máy ảo, không kết nối được `5432`, `8080`, `3000`, SSH của máy thật,
 một địa chỉ mạng nội bộ và địa chỉ Tailscale của máy thật; ra được GitHub, npm, PyPI. User agent không có `sudo`,
-không có mount từ máy thật. Controller 0 executor.
+không có mount từ máy thật. Controller 0 executor. "Không kết nối được" chưa đủ: phải có listener đối chứng đã xác nhận đang mở và bộ đếm của rule drop tăng. Không mở PostgreSQL hay Jenkins thật để làm đối chứng.
 
 ### Mốc 1: pilot đạt (chưa có polling)
 Bản pilot **không có** khối `triggers`.

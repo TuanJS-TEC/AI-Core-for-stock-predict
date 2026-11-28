@@ -19,6 +19,24 @@
 
 **Trạng thái duyệt (2026-11-28):** được làm local (mục 1). **Task 2–3 chưa được chạy, autostart máy ảo chưa được bật, chưa được push.** Task 2–3 chỉ là runbook chờ chủ máy duyệt.
 
+## Kết quả phần local (2026-11-28)
+
+Đã làm: Task 4, 5, 8 và Task 9 bước 1–5. **Chưa làm:** Task 1–3 (chủ máy), 6, 7, Task 9 bước 6–8, Task 10. Chưa push.
+Mọi kết quả dưới đây chạy tại máy thật bằng user vận hành, **chưa** chạy trên agent hay Jenkins; cú pháp
+`Jenkinsfile` chưa được kiểm.
+
+| Phần | Kết quả |
+|---|---|
+| StockSenseVN (`../StockSenseVN-ci`, nhánh `ci-jenkins`) | 229 test đạt, build web được, `ci/smoke.sh` đạt; `ci/pg.test.sh` 17 phép kiểm đạt |
+| AI_Core, venv cài mới hoàn toàn | `pg` 42 đạt, 0 skip (đủ 33 ca từng skip); `base` 313 đạt, 1 skip; `mmf` 280 đạt, 40 skip; phân hoạch 675 = 42 + 314 + 319 |
+| Skip còn lại | 40 ca `thiếu dữ liệu`; 1 module `test_dnse_stream` thiếu `vnstock_oapi` (trên máy vận hành cũng skip) |
+| Trên bản sao có dữ liệu (đo ở Task 8) | không ca nào đổi trạng thái so với mốc, không ca nào skip vì thiếu dữ liệu |
+| Cài sạch | venv nền 79 giây, 1,8 GB; venv mmf 80 giây, 1,9 GB; `torch 2.14.1+cpu`, không build CUDA, không gói `nvidia-*`; tổ hợp ghi ở `requirements/ci-freeze-2026-11-28.txt` |
+
+Khác plan: thêm `ci/pg.test.sh` (hai repo) và `tests/test_data_readers_synthetic.py`; thêm `tabulate==0.10.0` (17 ca cần);
+**không** thêm `matplotlib`, `plotly`, `vnstock` (không ca nào cần). `fusion.direction.e1_rows` (bảng phụ lục cũ) không
+có test nào trên clone sạch. Phụ thuộc gián tiếp không ghim: chỉ phụ thuộc trực tiếp được ghim.
+
 ## Global Constraints
 
 - Commit local: được, chỉ file CI/test/docs; không secret, dữ liệu thật hay cấu hình máy cá nhân. Script máy ảo, tường lửa, khóa SSH, địa chỉ mạng thật nằm ở `~/ci-vm/`, **ngoài mọi repo** (repo công khai).

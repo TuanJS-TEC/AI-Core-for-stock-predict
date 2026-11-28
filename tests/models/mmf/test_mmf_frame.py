@@ -4,6 +4,8 @@ from ai_core.prices.data import build_panel, load_raw
 from ai_core.models.mmf import config as C, frame as FR, windows as W
 from ai_core.models.mmf.text import TEXT_FEATS
 
+pytestmark = pytest.mark.needs_data("data/prices", "data/news/bctc.parquet")
+
 def no_text(version, symbols, sessions):
     idx = pd.MultiIndex.from_product([symbols, sessions], names=["symbol", "as_of_session"])
     out = pd.DataFrame(0.0, index=idx, columns=TEXT_FEATS).reset_index()

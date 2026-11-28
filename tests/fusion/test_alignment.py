@@ -1,9 +1,11 @@
 import pandas as pd
+import pytest
 
 from ai_core.fusion import config as C
 from ai_core.fusion.prices import load_prices
 
 
+@pytest.mark.needs_data("data/prices")
 def test_prices_aligned_and_unique():
     df = load_prices()
     assert set(df.symbol) == set(C.UNIVERSE)
@@ -14,6 +16,7 @@ def test_prices_aligned_and_unique():
     assert df.date.dt.tz is None and (df.date == df.date.dt.normalize()).all()
 
 
+@pytest.mark.needs_data("data/prices")
 def test_volcast_reads_canonical_prices():
     from ai_core.models.volcast import volcast
     h = volcast.load_history(symbols=volcast.SYMBOLS).set_index(["symbol", "date"]).close.sort_index()
@@ -31,6 +34,7 @@ def test_load_history_symbols_filter(tmp_path):
     assert set(volcast.load_history(str(tmp_path)).symbol) == {"AAA", "BBB"}
 
 
+@pytest.mark.needs_data("data/prices")
 def test_no_corporate_action_seam():
     from ai_core.models.volcast.trial_forecast import check_prices
     assert check_prices(load_prices())["n_big_moves"] == 0

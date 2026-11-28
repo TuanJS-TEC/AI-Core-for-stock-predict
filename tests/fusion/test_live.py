@@ -1,4 +1,5 @@
 import json
+import pytest
 from datetime import datetime, timezone
 
 import numpy as np
@@ -66,6 +67,7 @@ def test_explain_says_whether_news_agrees():
     assert "không có xác suất hướng" in live.explain("NO_TRADE", 0.61, "strong", None, None, f, [])
 
 
+@pytest.mark.needs_data("data/news/bctc.parquet")
 def test_direction_probs_latest_session_per_symbol():
     from tests.fusion.test_direction import _prices
     p = _prices()

@@ -41,6 +41,22 @@ Mọi kết quả dưới đây chạy tại máy thật bằng user vận hành
 
 **Task 2–3, Mốc 0 (2026-11-28): đạt.** libvirt 12.0 (`libvirtd` qua socket), mạng `ci-net` và máy ảo `ci-agent` (Ubuntu 26.04, chữ ký ảnh và checksum đạt, 4 vCPU/8 GB/60 GB, không autostart, không mount). Agent nối qua SSH, host key lấy từ console serial; controller 0 executor; job `stocksense-backend` đã disable. Cấu hình Jenkins làm bằng script `init.groovy.d` chạy một lần rồi xóa (không dùng UI). Job `ci-isolation-check` #1 `SUCCESS`: ra được 5 host 443; 5 địa chỉ máy thật x 7 cổng và 4 đích nội bộ không tới được; bộ đếm `ci_in` +181, `ci_fwd` dải riêng +44; listener đối chứng 18999 không nhận gói nào từ máy ảo. **Khác plan:** libvirt đặt `disable_ipv6=1` trên `virbr-ci` nên gói IPv6 bị kernel loại trước nft: bộ đếm IPv6 của `ci_fwd` giữ 0, bằng chứng là `Ip6InDiscards` của `virbr-ci` +7 và timeout; host chỉ có link-local trên `vnet0`. `ci_fwd` drop cuối tăng do máy ảo gọi dịch vụ ngoài 80/443 (đúng chính sách). Gói libvirt tự tạo mạng `default` (`virbr0`, autostart), máy ảo CI không dùng. Bằng chứng ở `~/ci-vm/m0/`.
 
+## Tạm dừng 2026-11-28 tối: làm tiếp từ đây
+
+**Đã xong:** Task 1, 2, 3 (Mốc 0), 4, 5, 8, 9 bước 1–8. Pilot StockSenseVN đã chạy thử đúng các lệnh của `Jenkinsfile` trên máy ảo bằng user `ci` (qua git bundle, không push): `npm ci` (npm 9.2), test + JUnit, build web, `smoke.sh` đạt, 9 giây, không sót tiến trình.
+
+**Đang chờ (Task 6 bước 1):**
+1. Chủ repo push (máy này không có credential GitHub cho git; push từ terminal VS Code): `git -C ../StockSenseVN-ci push origin 612e460f09867e61e790eae23a8130b006ab6ead:refs/heads/feature/tuanhm-work` (fast-forward từ `dc95da3`, 4 commit, đã được chủ repo đồng ý 2026-11-28).
+2. Quyền gọi API Jenkins: chủ máy tự tạo API token `claude-ci` (user `tuanhm` › Security) và ghi vào `~/ci-vm/jenkins-curl.conf` (600, dòng `user = "tuanhm:<token>"`, dùng `curl -K`). Người triển khai không tự tạo token cho tài khoản người khác.
+3. Sudo cho người triển khai: quy tắc tạm đã gỡ khi tạm dừng; chủ máy tạo lại `/etc/sudoers.d/90-claude-ci-temp` nếu muốn giao tiếp.
+
+**Sau đó:** Task 6 bước 2–6 (job `stocksense`, cold build, timeout = 3 x thời gian đo, job `stocksense-fail-check` cho test fail / smoke fail / abort, kiểm dọn dẹp, so `~/ci-vm/stocksense-status-before.txt` và `~/ci-vm/crontab-before.md5`), Task 7 (polling), Task 10 (AI_Core).
+
+**Trước mỗi lần dùng máy ảo:** theo `~/ci-vm/RUNBOOK.md` mục "Khởi động thủ công" (kiểm đủ 3 chain `ci_` rồi mới `virsh start`).
+
+**Trạng thái máy khi dừng:** `ci-isolation` bật; máy ảo `ci-agent` đang chạy, không autostart; node Jenkins `ci-agent` (credential `ci-agent-ssh`, scope System); controller 0 executor; job `stocksense-backend` disabled; job `ci-isolation-check` giữ làm bằng chứng. Khóa riêng `~/ci-vm/agent_ed25519` đã shred (bản duy nhất còn lại nằm trong credential Jenkins). Mạng `default` (`virbr0`) của gói libvirt vẫn autostart, CI không dùng.
+`docs/` trong `../StockSenseVN` là bản copy chưa commit theo yêu cầu chủ dự án: khi so working tree ở Task 6 bước 6, đó không phải thay đổi do CI.
+
 Khác plan: thêm `ci/pg.test.sh` (hai repo) và `tests/test_data_readers_synthetic.py`; thêm `tabulate==0.10.0` (17 ca cần);
 thêm `ci/ram.sh` (đo đỉnh RAM, có test riêng) và `/reports/`, `/.ci-venvs/` vào `.gitignore`; **không** thêm `matplotlib`, `plotly`, `vnstock` (không ca nào cần). `fusion.direction.e1_rows` (bảng phụ lục cũ) không
 có test nào trên clone sạch. Phụ thuộc gián tiếp không ghim: chỉ phụ thuộc trực tiếp được ghim.

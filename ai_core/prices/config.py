@@ -15,6 +15,9 @@ STOCK_FILE = "{ticker}_stock.parquet"       # tên file dữ liệu của một 
 STOCK_CSV_GLOB = "*_stock.csv"              # mẫu tên file CSV gốc dùng khi đồng bộ dữ liệu
 
 TICKERS = ["FPT", "VNM", "STB", "ACB", "SSI", "VIC", "HPG", "VCB", "MSN", "MBB", "GAS", "MWG", "VPB", "VRE", "TCB"]
+# pooled31 của docs/superpowers/specs/2026-11-16-volcast-expansion-contract.md (rangecast R13); KHÔNG phải danh mục VN30 chính thức
+UNIVERSE31 = ("ACB BCM BID BVH CTG FPT GAS GVR HDB HPG MBB MSN MWG NVL PLX POW SAB SHB SSB SSI STB TCB TPB VCB VHM VIB VIC "
+              "VJC VNM VPB VRE").split()
 
 TIME_COL = "time"                           # cột thời gian, một dòng mỗi phiên giao dịch
 PRICE_COLS = ("open", "high", "low", "close")

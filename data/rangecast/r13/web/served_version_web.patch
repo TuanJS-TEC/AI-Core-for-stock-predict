@@ -1,0 +1,93 @@
+diff --git a/apps/api/src/market/repository.js b/apps/api/src/market/repository.js
+index 9f7b886..e9194cb 100644
+--- a/apps/api/src/market/repository.js
++++ b/apps/api/src/market/repository.js
+@@ -85,11 +85,19 @@ export function createFixtureMarketRepository() {
+   };
+ }
+ 
+-export function createPostgresMarketRepository(pool) {
++// FORECAST_MODEL_VERSION pins the model version the app reads (unset: the newest batch of any version). It is the
++// way back after a model switch: stored batches are immutable and the newest one wins otherwise.
++export function createPostgresMarketRepository(pool, { modelVersion = process.env.FORECAST_MODEL_VERSION || null } = {}) {
++  if (modelVersion && !/^[a-z0-9][a-z0-9.-]*$/.test(modelVersion)) {
++    throw new Error(`FORECAST_MODEL_VERSION is not a model version: ${modelVersion}`);
++  }
++  const served = modelVersion ? `WHERE model_version = '${modelVersion}' ` : '';
++  const latestCte = latestBatchCte(served);
++  const symbolSelect = symbolSelectSql(latestCte);
+   async function latestBatch(client = pool) {
+     const { rows } = await client.query(`SELECT id, to_char(data_date, 'YYYY-MM-DD') AS data_date,
+       batch_completed_at, model_version, state, source_status
+-      FROM market_batches ORDER BY data_date DESC, id DESC LIMIT 1`);
++      FROM market_batches ${served}ORDER BY data_date DESC, id DESC LIMIT 1`);
+     return rows[0] ?? null;
+   }
+ 
+@@ -223,7 +231,7 @@ export function createPostgresMarketRepository(pool) {
+     symbol: readSymbol,
+     // End-of-day price board: last two bars per enabled symbol give reference, ceiling and floor.
+     async board() {
+-      const { rows } = await pool.query(`WITH ${LATEST_BATCH}
++      const { rows } = await pool.query(`WITH ${latestCte}
+         SELECT s.symbol, s.name, s.exchange, s.industry, s.analysis_enabled, ${INDICES_SQL}, bars.items AS bars,
+           ${FORECAST_COLS}
+         FROM symbols s
+@@ -304,7 +312,7 @@ export function createPostgresMarketRepository(pool) {
+   };
+ }
+ 
+-const LATEST_BATCH = 'latest AS (SELECT id, data_date, model_version FROM market_batches ORDER BY data_date DESC, id DESC LIMIT 1)';
++const latestBatchCte = (served) => `latest AS (SELECT id, data_date, model_version FROM market_batches ${served}ORDER BY data_date DESC, id DESC LIMIT 1)`;
+ // SDD AC-06/28: a symbol missing from the newest batch (its price sync failed, or the model skipped it) keeps its newest
+ // forecast of the same model version from the last 7 days, tagged stale, instead of showing nothing.
+ // Since migration 025 a forecast is the model's 80% price range and volatility level (forecast_ranges), not an
+@@ -332,7 +340,7 @@ export const forecastOf = (row, h) => (row[`${h}_level`] ? { riskLevel: row[`${h
+   dataDate: row[`${h}_date`], baseClose: number(row[`${h}_base_close`]), stale: Boolean(row[`${h}_stale`]),
+   label: null, probabilities: null, confidence: null } : null);
+ 
+-const symbolSelect = `WITH ${LATEST_BATCH}
++const symbolSelectSql = (latestCte) => `WITH ${latestCte}
+   SELECT s.symbol, s.name, s.exchange, s.industry, s.analysis_enabled, ${INDICES_SQL}, latest.id AS batch_id,
+     ${FORECAST_COLS},
+     price.close_price, price.price_date, price.price_source, price.change_percent, price.average_turnover_20d
+diff --git a/apps/api/src/market/served-version.test.js b/apps/api/src/market/served-version.test.js
+new file mode 100644
+index 0000000..4b3c0a8
+--- /dev/null
++++ b/apps/api/src/market/served-version.test.js
+@@ -0,0 +1,34 @@
++import { describe, expect, it } from 'vitest';
++import { createPostgresMarketRepository } from './repository.js';
++
++const batch = { id: 7, data_date: '2026-11-25', model_version: 'rangecast-v1', batch_completed_at: new Date(0), state: 'experimental', source_status: 'ai_core' };
++
++// every SQL text that picks "the newest batch", from every repository method that does it
++async function newestBatchQueries(options) {
++  const seen = [];
++  const pool = { query: async (sql) => { seen.push(sql); return { rows: /FROM market_batches ORDER BY|FROM market_batches WHERE/.test(sql) && /^SELECT id/.test(sql) ? [batch] : [] }; } };
++  const repo = createPostgresMarketRepository(pool, options);
++  for (const call of [() => repo.status(), () => repo.summary(), () => repo.symbols(), () => repo.board(),
++    () => repo.screener?.({}), () => repo.symbol('FPT'), () => repo.industries?.()]) {
++    try { await call(); } catch { /* empty fake rows: only the SQL matters here */ }
++  }
++  return seen.filter((sql) => sql.includes('FROM market_batches'));
++}
++
++describe('served forecast version', () => {
++  it('without a setting picks the newest batch of any version, as before', async () => {
++    const queries = await newestBatchQueries({ modelVersion: null });
++    expect(queries.length).toBeGreaterThan(2);
++    for (const sql of queries) expect(sql).toMatch(/FROM market_batches ORDER BY data_date DESC, id DESC LIMIT 1/);
++  });
++  it('with a setting every such query only sees batches of that version', async () => {
++    const queries = await newestBatchQueries({ modelVersion: 'rangecast-v1' });
++    expect(queries.length).toBeGreaterThan(2);
++    for (const sql of queries) expect(sql).toMatch(/FROM market_batches WHERE model_version = 'rangecast-v1' ORDER BY data_date DESC, id DESC LIMIT 1/);
++  });
++  it('refuses to start on a value that is not a model version', () => {
++    for (const bad of ["x' OR '1'='1", 'rangecast v1', 'Rangecast-v1;']) {
++      expect(() => createPostgresMarketRepository({}, { modelVersion: bad })).toThrow(/FORECAST_MODEL_VERSION/);
++    }
++  });
++});

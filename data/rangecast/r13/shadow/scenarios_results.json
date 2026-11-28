@@ -1,0 +1,164 @@
+[
+  {
+    "name": "S0 du du lieu",
+    "v2_exit": 0,
+    "v2_rows": 62,
+    "v2_base": [
+      "2026-11-23"
+    ],
+    "notes": [],
+    "max_shift_pp_vs_full": 0.0,
+    "v1_rows": 30,
+    "v1_base": [
+      "2026-11-23"
+    ],
+    "v1_error": null
+  },
+  {
+    "name": "S1a thieu phien cuoi 1 ma moi (SSB)",
+    "v2_exit": 0,
+    "v2_rows": 60,
+    "v2_base": [
+      "2026-11-23"
+    ],
+    "notes": [
+      "rangecast: no row for SSB: har_window_incomplete"
+    ],
+    "max_shift_pp_vs_full": 0.027,
+    "v1_rows": 30,
+    "v1_base": [
+      "2026-11-23"
+    ],
+    "v1_error": null
+  },
+  {
+    "name": "S1b thieu 3 ma moi",
+    "v2_exit": 0,
+    "v2_rows": 56,
+    "v2_base": [
+      "2026-11-23"
+    ],
+    "notes": [
+      "rangecast: no row for BCM: har_window_incomplete",
+      "rangecast: no row for BID: har_window_incomplete",
+      "rangecast: no row for BVH: har_window_incomplete"
+    ],
+    "max_shift_pp_vs_full": 0.095,
+    "v1_rows": 30,
+    "v1_base": [
+      "2026-11-23"
+    ],
+    "v1_error": null
+  },
+  {
+    "name": "S1c thieu 4 ma moi",
+    "v2_exit": 1,
+    "v2_rows": 0,
+    "v2_base": [],
+    "notes": [
+      "rangecast: only 27/31 symbols have the newest session's HAR window, no forecast"
+    ],
+    "max_shift_pp_vs_full": null,
+    "v1_rows": 30,
+    "v1_base": [
+      "2026-11-23"
+    ],
+    "v1_error": null
+  },
+  {
+    "name": "S1d thieu 1 ma cu (FPT)",
+    "v2_exit": 0,
+    "v2_rows": 60,
+    "v2_base": [
+      "2026-11-23"
+    ],
+    "notes": [
+      "rangecast: no row for FPT: har_window_incomplete"
+    ],
+    "max_shift_pp_vs_full": 0.004,
+    "v1_rows": 0,
+    "v1_base": null,
+    "v1_error": "ValueError: VNM: dãy ngày khác mã FPT, không gộp theo ngày được"
+  },
+  {
+    "name": "S1e mat han file 1 ma moi (SSB)",
+    "v2_exit": 1,
+    "v2_rows": 0,
+    "v2_base": [],
+    "notes": [
+      "FileNotFoundError: [Errno 2] No such file or directory: '/tmp/claude-1000/-home-administrator-TLS-tuanhm-linux-AI-Core/f050af73-22a4-489b-bcf0-f77ef54"
+    ],
+    "max_shift_pp_vs_full": null,
+    "v1_rows": 30,
+    "v1_base": [
+      "2026-11-23"
+    ],
+    "v1_error": null
+  },
+  {
+    "name": "S2 ca 31 ma cu mot phien",
+    "v2_exit": 0,
+    "v2_rows": 62,
+    "v2_base": [
+      "2026-11-20"
+    ],
+    "notes": [
+      "rangecast: WARNING newest stored session 2026-11-20 is older than the last closed session 2026-11-23"
+    ],
+    "max_shift_pp_vs_full": null,
+    "v1_rows": 30,
+    "v1_base": [
+      "2026-11-20"
+    ],
+    "v1_error": null
+  },
+  {
+    "name": "S3a nhay gia cach cuoi 5 phien (SSB)",
+    "v2_exit": 0,
+    "v2_rows": 60,
+    "v2_base": [
+      "2026-11-23"
+    ],
+    "notes": [
+      "rangecast: no row for SSB: seam"
+    ],
+    "max_shift_pp_vs_full": 0.178,
+    "v1_rows": 30,
+    "v1_base": [
+      "2026-11-23"
+    ],
+    "v1_error": null
+  },
+  {
+    "name": "S3b nhay gia cach cuoi 23 phien (SSB)",
+    "v2_exit": 0,
+    "v2_rows": 60,
+    "v2_base": [
+      "2026-11-23"
+    ],
+    "notes": [
+      "rangecast: no row for SSB: seam"
+    ],
+    "max_shift_pp_vs_full": 0.0,
+    "v1_rows": 30,
+    "v1_base": [
+      "2026-11-23"
+    ],
+    "v1_error": null
+  },
+  {
+    "name": "S3c nhay gia cach cuoi 24 phien (SSB)",
+    "v2_exit": 0,
+    "v2_rows": 62,
+    "v2_base": [
+      "2026-11-23"
+    ],
+    "notes": [],
+    "max_shift_pp_vs_full": 0.0,
+    "v1_rows": 30,
+    "v1_base": [
+      "2026-11-23"
+    ],
+    "v1_error": null
+  }
+]

@@ -1,0 +1,1269 @@
+diff --git a/ai_core/models/rangecast/r13.py b/ai_core/models/rangecast/r13.py
+new file mode 100644
+index 0000000..c0be0d7
+--- /dev/null
++++ b/ai_core/models/rangecast/r13.py
+@@ -0,0 +1,328 @@
++"""R13: is rangecast on 31 symbols worth deploying without making the 15 live ones worse than allowed?
++
++Two arms on one snapshot and one calendar: har31 (fit on all 31) and har15 (the same protocol on the 15 frames of the
++same panel). The gates are read on the rows live predict would give (rangecast.emission_mask); the R11 mask is reported
++beside them and decides nothing. Rules: docs/reports/rangecast31_preregistration.md. Scored once: a run directory with
++SCORED blocks every later run.
++
++Use: python -m ai_core.models.rangecast.r13 --snapshot D --out-root D --dataset-id ID --code-sha256 H
++     python -m ai_core.models.rangecast.r13 --code-hash
++"""
++import argparse
++import hashlib
++import json
++from datetime import datetime, timezone
++from pathlib import Path
++
++import numpy as np
++import pandas as pd
++
++from ai_core import paths
++from ai_core.models.mmf import config as MC
++from ai_core.models.rangecast import rangecast as R
++from ai_core.prices import config as PC
++from ai_core.prices.data import build_panel_ragged
++from ai_core.prices.snapshot import MANIFEST, _check_files
++from ai_core.prices.splits import Fold, folds_from_config
++from ai_core.prices.validation import load_holidays
++
++BLOCK, N_BOOT, SEED = 20, 2000, 0
++COVERAGE = (0.75, 0.85)
++G1_VERDICT = "Dùng được"
++G3_MARGIN = 0.0002
++G4_KEEP = 0.98
++G5_EMIT = 0.98
++EXPANSION16 = [s for s in PC.UNIVERSE31 if s not in PC.TICKERS]
++GROUPS31 = {"production15": PC.TICKERS, "expansion16": EXPANSION16}
++KEYS = ["symbol", "as_of_session", "fold"]
++CODE_FILES = ("models/rangecast/rangecast.py", "models/rangecast/r13.py", "models/mmf/evaluate.py", "models/mmf/config.py",
++              "prices/config.py", "prices/data.py", "prices/labels.py", "prices/splits.py", "prices/stats.py",
++              "prices/snapshot.py", "prices/validation.py")
++
++
++def folds():
++    return [*folds_from_config(), *(Fold(n, *map(pd.Timestamp, e)) for n, *e in MC.BACK_FOLDS)]
++
++
++def code_hashes():
++    root = paths.ROOT / "ai_core"
++    out = {f: hashlib.sha256((root / f).read_bytes()).hexdigest() for f in CODE_FILES}
++    out["combined"] = hashlib.sha256("".join(f"{f}:{out[f]}\n" for f in CODE_FILES).encode()).hexdigest()
++    return out
++
++
++# --- bootstrap and pairing --------------------------------------------------------------------------------------------
++def fold_block_indices(lengths, block, rng):
++    """Indices into the concatenation of the folds: inside each fold a moving block bootstrap that does not wrap."""
++    out, offset = [], 0
++    for n in lengths:
++        if n < block:
++            raise ValueError(f"a fold has {n} days, fewer than the block of {block}")
++        starts = rng.integers(0, n - block + 1, size=int(np.ceil(n / block)))
++        out.append(offset + (starts[:, None] + np.arange(block)[None, :]).ravel()[:n])
++        offset += n
++    return np.concatenate(out)
++
++
++def fold_block_diff(a, b, dates, folds, n=N_BOOT, seed=SEED, block=BLOCK):
++    """(mean, lo, hi) of a - b: averaged per date, then blocks resampled inside each fold, so no block crosses a fold
++    boundary or the gap between folds; a fold weighs as many days as it has. lo/hi are the 2.5 and 97.5 percentiles.
++    Limit of a non-circular block: the days at both ends of a fold are drawn less often than the middle ones."""
++    d = pd.DataFrame({"d": np.asarray(a, dtype=float) - np.asarray(b, dtype=float), "date": np.asarray(dates),
++                      "fold": np.asarray(folds)})
++    daily = d.groupby(["fold", "date"], sort=True)["d"].mean()
++    if daily.index.get_level_values("date").duplicated().any():
++        raise ValueError("a date belongs to two folds")
++    values = daily.to_numpy()
++    lengths = daily.groupby(level="fold").size().to_numpy()
++    rng = np.random.default_rng(seed)
++    boot = np.array([values[fold_block_indices(lengths, block, rng)].mean() for _ in range(n)])
++    return float(values.mean()), float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))
++
++
++def compare_subset(pairs31, pairs15, symbols, h):
++    """pinball(31) - pinball(15) over a set of common pairs built beforehand; refuses anything that is not one to one."""
++    sides = []
++    for p in (pairs31, pairs15):
++        p = p[(p["h"] == h) & p["symbol"].isin(symbols)]
++        if p.duplicated(KEYS).any():
++            raise ValueError(f"h={h}: duplicate keys")
++        if not np.isfinite(p[["pb", "r"]].to_numpy(dtype=float)).all():
++            raise ValueError(f"h={h}: non-finite loss or return")
++        sides.append(p.set_index(KEYS).sort_index())
++    a, b = sides
++    if not len(a) or not a.index.equals(b.index):
++        raise ValueError(f"h={h}: the two arms do not hold the same pairs ({len(a)} and {len(b)} rows)")
++    if not np.allclose(a["r"], b["r"], rtol=0, atol=1e-12):
++        raise ValueError(f"h={h}: realised returns differ between the arms")
++    mean, lo, hi = fold_block_diff(a["pb"], b["pb"], a.index.get_level_values("as_of_session"),
++                                   a.index.get_level_values("fold"))
++    return {"mean": mean, "lo": lo, "hi": hi, "n": len(a), "n_days": a.index.get_level_values("as_of_session").nunique()}
++
++
++def pair_sets(emitted31, emitted15):
++    """Boolean series over the same eligible keys -> the keys (both, only15, only31, neither)."""
++    if not emitted31.index.equals(emitted15.index):
++        raise ValueError("the two arms have different eligible keys")
++    i = emitted31.index
++    a, b = emitted31.to_numpy(dtype=bool), emitted15.to_numpy(dtype=bool)
++    return i[a & b], i[~a & b], i[a & ~b], i[~a & ~b]
++
++
++# --- eligible, emitted, scored ----------------------------------------------------------------------------------------
++def eligible_rows(frames, h, fold_list):
++    """Per symbol and eval session of a fold: reason "" when its label is valid and ends inside the block, else why not.
++    Fixed by calendar and prices before any emission filter."""
++    lab = R.targets(frames, h).reset_index()
++    first = {s: f["close"].first_valid_index() for s, f in frames.items()}
++    out = []
++    for f in fold_list:
++        w = lab[(lab["as_of_session"] > f.calib_end) & (lab["as_of_session"] <= f.eval_end)]
++        listed = w["as_of_session"] >= w["symbol"].map(first)
++        reason = np.select([~listed, w["status"] != "ok", ~(w["label_end_date"] <= f.eval_end)],
++                           ["not_listed", w["status"], "crosses_block_end"], default="")
++        out.append(w[["symbol", "as_of_session"]].assign(fold=f.name, h=h, reason=reason))
++    return pd.concat(out, ignore_index=True)
++
++
++def _arm(frames, fold_list, eligible):
++    """One arm: its eval rows (every arm of eval_fold, the R11 usable mask) and the eligible table with emit and scored."""
++    rows = pd.concat([R.eval_fold(R.frame(frames, h), h, f) for h in R.HORIZONS for f in fold_list], ignore_index=True)
++    rows["pb"] = R.pinball(rows["r"], rows["lo"], R.Q[0]) + R.pinball(rows["r"], rows["hi"], R.Q[1])
++    elig = eligible[(eligible["reason"] == "") & eligible["symbol"].isin(list(frames))].drop(columns="reason")
++    mask = R.emission_mask(frames)
++    at = pd.MultiIndex.from_frame(elig[["symbol", "as_of_session"]])
++    elig = elig.assign(emit=mask["emit"].reindex(at).fillna(False).to_numpy(dtype=bool))
++    key = [*KEYS, "h"]
++    finite = np.isfinite(rows[["lo", "hi", "r", "pb"]].to_numpy(dtype=float)).all(axis=1)
++    har = rows[(rows["arm"] == "har")]
++    naive = rows[(rows["arm"] == "naive20")]
++    for part, name in ((har, "har"), (naive, "naive20")):
++        if part.duplicated(key).any():
++            raise ValueError(f"{name}: more than one scored record for a key")
++    har = har.assign(ok=finite[har.index])[[*key, "r", "lo", "hi", "pb", "ok"]]
++    naive = naive.assign(naive_ok=finite[naive.index], naive_pb=naive["pb"])[[*key, "naive_pb", "naive_ok"]]
++    elig = elig.merge(har, on=key, how="left").merge(naive, on=key, how="left")
++    elig["scored"] = elig["emit"] & elig["ok"].eq(True) & elig["naive_ok"].eq(True)
++    return rows, elig
++
++
++def _score(g):
++    if not len(g):
++        return {"n": 0, "n_days": 0, "coverage": float("nan"), "below": float("nan"), "above": float("nan"),
++                "width_pct": float("nan"), "pinball": float("nan")}
++    return {k: (float(v) if isinstance(v, (float, np.floating)) else int(v)) for k, v in R._score(g).items()}
++
++
++def compute(frames, fold_list=None):
++    """Both arms in memory: metrics for grade() plus the tables of the report. frames = the 31 of one panel."""
++    fold_list = folds() if fold_list is None else fold_list
++    frames15 = {s: frames[s] for s in PC.TICKERS}
++    eligible = pd.concat([eligible_rows(frames, h, fold_list) for h in R.HORIZONS], ignore_index=True)
++    rows31, elig31 = _arm(frames, fold_list, eligible)
++    rows15, elig15 = _arm(frames15, fold_list, eligible)
++    counts, primary, by_symbol = {}, [], []
++    for arm, elig, groups in (("har31", elig31, GROUPS31), ("har15", elig15, {"production15": PC.TICKERS})):
++        counts[arm] = {}
++        for g, symbols in groups.items():
++            counts[arm][g] = {}
++            for h in R.HORIZONS:
++                e = elig[(elig["h"] == h) & elig["symbol"].isin(symbols)]
++                s = e[e["emit"] & e["scored"]]
++                counts[arm][g][h] = {"eligible": len(e), "emitted": int(e["emit"].sum()), "scored": len(s)}
++                primary.append({"arm": arm, "group": g, "h": h, **counts[arm][g][h], **_score(s)})
++                by_symbol += [{"arm": arm, "h": h, "symbol": sym, **_score(m)} for sym, m in s.groupby("symbol")]
++    g1, g1_detail = {}, []
++    for h in R.HORIZONS:
++        s = elig31[(elig31["h"] == h) & elig31["scored"]]
++        mean, lo, hi = fold_block_diff(s["pb"], s["naive_pb"], s["as_of_session"], s["fold"])
++        g1[f"cov{h}"], g1[f"d{h}_hi"] = _score(s)["coverage"], hi
++        g1_detail.append({"h": h, "so_sanh": "har - naive20", "n": len(s), "coverage": _score(s)["coverage"], "mean": mean,
++                          "lo": lo, "hi": hi})
++    g2 = {g: {r["h"]: r["coverage"] for r in primary if r["arm"] == "har31" and r["group"] == g} for g in GROUPS31}
++    g3, g3_detail, g4, pair_counts, unpaired = {}, [], {}, {}, []
++    for h in R.HORIZONS:
++        a, b = (e[(e["h"] == h) & e["symbol"].isin(PC.TICKERS)].set_index(KEYS).sort_index() for e in (elig31, elig15))
++        both, only15, only31, neither = pair_sets(a["emit"] & a["scored"], b["emit"] & b["scored"])
++        pair_counts[h] = {"both": len(both), "only15": len(only15), "only31": len(only31), "neither": len(neither)}
++        g4[h] = {"both": len(both), "only15": len(only15)}
++        for name, keys in (("only15", only15), ("only31", only31), ("neither", neither)):
++            unpaired.append(keys.to_frame(index=False).assign(set=name, h=h))
++        cmp = compare_subset(a.loc[both].reset_index(), b.loc[both].reset_index(), PC.TICKERS, h)
++        g3[h] = cmp["hi"]
++        g3_detail.append({"h": h, "so_sanh": "har31 - har15", **cmp})
++    r11 = [{"arm": arm, "group": g, "h": h, **_score(m[(m["arm"] == "har") & (m["h"] == h) & m["symbol"].isin(syms)])}
++           for arm, m, groups in (("har31", rows31, GROUPS31), ("har15", rows15, {"production15": PC.TICKERS}))
++           for g, syms in groups.items() for h in R.HORIZONS]
++    excluded = (eligible[eligible["reason"] != ""].groupby(["h", "symbol", "reason"]).size().rename("rows").reset_index()
++                .to_dict("records"))
++    metrics = {"counts": counts, "g1": g1, "g2": g2, "g3": g3, "g4": g4}
++    return {"metrics": metrics, "primary": primary, "by_symbol": by_symbol, "g1_detail": g1_detail, "g3_detail": g3_detail,
++            "pair_counts": pair_counts, "r11_mask": r11, "excluded": excluded, "rows31": rows31, "rows15": rows15,
++            "elig31": elig31, "elig15": elig15, "unpaired": pd.concat(unpaired, ignore_index=True)}
++
++
++# --- grade ------------------------------------------------------------------------------------------------------------
++def _numbers(x):
++    if isinstance(x, dict):
++        for v in x.values():
++            yield from _numbers(v)
++    else:
++        yield x
++
++
++def grade(metrics):
++    """PASS / FAIL / INVALID from the raw numbers. INVALID (read first): a number is missing or not finite, or the
++    scored rows do not reconcile with the emitted ones. FAIL: they reconcile and a gate is not met."""
++    try:
++        if not all(np.isfinite(float(v)) for v in _numbers(metrics)):
++            return {"outcome": "INVALID", "gates": {}, "reasons": ["a metric is not finite"]}
++        counts = metrics["counts"]
++        need = [("har31", g) for g in GROUPS31] + [("har15", "production15")]
++        bad = [f"{a} {g} h={h}: eligible={c['eligible']} emitted={c['emitted']} scored={c['scored']}"
++               for a, g in need for h in R.HORIZONS for c in [counts[a][g][h]]
++               if c["scored"] != c["emitted"] or not 0 < c["emitted"] <= c["eligible"]]
++        if bad:
++            return {"outcome": "INVALID", "gates": {}, "reasons": bad}
++        g1 = metrics["g1"]
++        verdict = R.verdict(g1["cov2"], g1["cov5"], g1["d2_hi"], g1["d5_hi"])
++        rate = {f"{g} h={h}": counts["har31"][g][h]["emitted"] / counts["har31"][g][h]["eligible"]
++                for g in GROUPS31 for h in R.HORIZONS}
++        cover = {f"{g} h={h}": metrics["g2"][g][h] for g in GROUPS31 for h in R.HORIZONS}
++        margin = {f"h={h}": metrics["g3"][h] for h in R.HORIZONS}
++        keep = {f"h={h}": metrics["g4"][h]["both"] / (metrics["g4"][h]["both"] + metrics["g4"][h]["only15"])
++                for h in R.HORIZONS}
++        gates = {"G1": {"ok": verdict == G1_VERDICT, "verdict": verdict},
++                 "G2": {"ok": all(COVERAGE[0] <= v <= COVERAGE[1] for v in cover.values()), "values": cover},
++                 "G3": {"ok": all(v <= G3_MARGIN for v in margin.values()), "values": margin},
++                 "G4": {"ok": all(v >= G4_KEEP for v in keep.values()), "values": keep},
++                 "G5": {"ok": all(v >= G5_EMIT for v in rate.values()), "values": rate}}
++    except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
++        return {"outcome": "INVALID", "gates": {}, "reasons": [f"missing or malformed metric: {e!r}"]}
++    failed = [k for k, v in gates.items() if not v["ok"]]
++    return {"outcome": "FAIL" if failed else "PASS", "gates": gates, "reasons": [f"{k} not met" for k in failed]}
++
++
++# --- the single run ---------------------------------------------------------------------------------------------------
++def load_inputs(snapshot_dir):
++    """(frames of the 31 on one calendar, dataset_id); ValueError when the snapshot is not what the rules require."""
++    d = Path(snapshot_dir)
++    manifest = json.loads((d / MANIFEST).read_text())
++    if sorted(manifest["tickers"]) != PC.UNIVERSE31:
++        raise ValueError(f"snapshot symbols differ from UNIVERSE31: {sorted(set(manifest['tickers']) ^ set(PC.UNIVERSE31))}")
++    _check_files(d, manifest, "r13")
++    holidays = load_holidays()
++    panel = build_panel_ragged(PC.UNIVERSE31, stock_dir=d, holidays=holidays)
++    off = [str(x.date()) for x in panel.dates if x.weekday() >= 5 or np.datetime64(x.date(), "D") in holidays]
++    count = sum(panel.ohlcv[s]["close"].notna().astype(int) for s in PC.UNIVERSE31)
++    thin = [str(x.date()) for x in count.index[count < R.min_contributors(len(PC.UNIVERSE31))]]
++    if off or thin:
++        raise ValueError(f"calendar check failed: weekend/holiday dates {off[:10]}, dates with too few symbols {thin[:10]}")
++    return R.frames_of(panel), manifest["dataset_id"]
++
++
++def _markdown(title, out, arm):
++    md = lambda rows: pd.DataFrame(rows).to_markdown(index=False, floatfmt=".6f")     # noqa: E731
++    mine = lambda rows: [r for r in rows if r["arm"] == arm]                         # noqa: E731
++    return (f"# {title}\n\n## Chấm chính (hàng live sẽ phát)\n\n{md(mine(out['primary']))}\n\n"
++            f"## Theo mã (chấm chính)\n\n{md(mine(out['by_symbol']))}\n\n"
++            f"## Đối chiếu mask R11 (không dùng để quyết định)\n\n{md(mine(out['r11_mask']))}\n")
++
++
++def run(snapshot_dir, out_root, dataset_id, code_sha256):
++    """Score R13 once. dataset_id and code_sha256 are the values locked in the preregistration: anything else is refused
++    before scoring. Nothing is written or printed until both arms are done; SCORED is the first file of the run."""
++    out_root = Path(out_root)
++    done = sorted(out_root.glob("*/SCORED"))
++    if done:
++        raise SystemExit(f"R13 was already scored: {done[0]} (SCORED); it is not run again")
++    frames, found = load_inputs(snapshot_dir)
++    hashes = code_hashes()
++    for name, locked, got in (("dataset_id", dataset_id, found), ("code_sha256", code_sha256, hashes["combined"])):
++        if got != locked:
++            raise SystemExit(f"R13 not run: {name} is {got}, the preregistration locked {locked}")
++    out = compute(frames, folds())
++    result = grade(out["metrics"])
++    now = datetime.now(timezone.utc)
++    run_id = f"{now:%Y%m%dT%H%M%SZ}-{dataset_id[:8]}"
++    config = {"folds": [[f.name, *(str(x.date()) for x in f[1:])] for f in folds()], "hold": R.HOLD,
++              "min_mkt_share": R.MIN_MKT_TENTHS / 10, "bootstrap": "non-circular moving block inside each fold, per-date means",
++              "block": BLOCK, "n": N_BOOT, "seed": SEED, "coverage": list(COVERAGE), "g1_verdict": G1_VERDICT,
++              "g3_margin": G3_MARGIN, "g4_keep": G4_KEEP, "g5_emit": G5_EMIT}
++    keys = ("metrics", "primary", "by_symbol", "g1_detail", "g3_detail", "pair_counts", "r11_mask", "excluded")
++    text = json.dumps({"run_id": run_id, "dataset_id": dataset_id, "scored_at": now.isoformat(timespec="seconds"),
++                       "outcome": result["outcome"], "gates": result["gates"], "reasons": result["reasons"],
++                       "code_sha256": hashes, "config": config, **{k: out[k] for k in keys}},
++                      indent=2, ensure_ascii=False)
++    pages = {arm: _markdown(f"R13 {arm}", out, arm) for arm in ("har31", "har15")}
++    d = out_root / run_id
++    d.mkdir(parents=True, exist_ok=False)
++    (d / "SCORED").write_text(f"{now.isoformat(timespec='seconds')} {dataset_id} {hashes['combined']}\n")
++    (d / "result.json").write_text(text)
++    (d / "eval31.md").write_text(pages["har31"])
++    (d / "eval15.md").write_text(pages["har15"])
++    out["rows31"].to_parquet(d / "rows31.parquet", index=False)
++    out["rows15"].to_parquet(d / "rows15.parquet", index=False)
++    out["unpaired"].to_parquet(d / "pair_sets.parquet", index=False)
++    return d
++
++
++def main(argv=None):
++    ap = argparse.ArgumentParser(prog="r13", description=__doc__.split("\n\n")[0])
++    ap.add_argument("--snapshot")
++    ap.add_argument("--out-root")
++    ap.add_argument("--dataset-id", help="the full dataset_id locked in the preregistration")
++    ap.add_argument("--code-sha256", help="the combined code hash locked in the preregistration")
++    ap.add_argument("--code-hash", action="store_true", help="print the code hashes to write into the preregistration")
++    a = ap.parse_args(argv)
++    if a.code_hash:
++        print(json.dumps(code_hashes(), indent=2))
++        return
++    if not all((a.snapshot, a.out_root, a.dataset_id, a.code_sha256)):
++        ap.error("--snapshot, --out-root, --dataset-id and --code-sha256 are required")
++    d = run(a.snapshot, a.out_root, a.dataset_id, a.code_sha256)
++    print(f"R13: {json.loads((d / 'result.json').read_text())['outcome']} -> {d}")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/ai_core/models/rangecast/rangecast.py b/ai_core/models/rangecast/rangecast.py
+index 1fa5674..228c7ec 100644
+--- a/ai_core/models/rangecast/rangecast.py
++++ b/ai_core/models/rangecast/rangecast.py
+@@ -7,6 +7,7 @@ Everything of session t uses OHLC up to the close of t. Prereg: addendum R11 of
+ Use: python -m ai_core.models.rangecast.rangecast eval --stock-dir data/prices_2018/snapshots/<id>
+ """
+ import argparse
++from pathlib import Path
+ 
+ import numpy as np
+ import pandas as pd
+@@ -16,11 +17,12 @@ from ai_core import paths
+ from ai_core.models.mmf import config as MC
+ from ai_core.models.mmf.evaluate import paired_diff
+ from ai_core.prices import config as PC
+-from ai_core.prices.data import build_panel
++from ai_core.prices.data import build_panel, build_panel_ragged
+ from ai_core.prices.labels import make_mag_labels
+ from ai_core.prices.splits import Fold, folds_from_config, split_samples
++from ai_core.prices.validation import load_holidays
+ 
+-VERSION = "rangecast-v1"
++VERSION = "rangecast-v2"
+ HAR = ["har_rv_d", "har_rv_w", "har_rv_m", "har_pk_d", "har_pk_w", "har_pk_m", "har_gap_w"]
+ FEATS = HAR + [c + "_mkt" for c in HAR]
+ Q = (0.10, 0.90)
+@@ -28,6 +30,7 @@ LIMIT = 0.07                         # HOSE daily price limit
+ EPS = 1e-8
+ RISK_WINDOW = 250; RISK_MIN = 60; RISK_HIGH = 70; RISK_LOW = 30
+ KEY = ["symbol", "as_of_session"]
++MIN_MKT_TENTHS = 9                   # a session needs 90% of the symbols with all HAR terms, else *_mkt is not trusted
+ HORIZONS = PC.HORIZONS
+ 
+ 
+@@ -50,9 +53,22 @@ def features(frames):
+     return raw.join(mkt.add_suffix("_mkt"))[FEATS]
+ 
+ 
++def min_contributors(n):
++    """ceil(0.9 * n) in integers."""
++    return -(-MIN_MKT_TENTHS * n // 10)
++
++
++def contributors(frames):
++    """Per session, the number of symbols with all HAR terms finite: those that make the *_mkt features."""
++    raw = pd.concat({s: _har_raw(f) for s, f in frames.items()}, names=KEY)
++    return raw[HAR].notna().all(axis=1).groupby(level="as_of_session").sum()
++
++
+ def targets(frames, h):
+     """r (h-session log return), status and label_end_date of the mag label rows, logrv = ln(sum of the h daily r^2 after t)."""
+-    lab = pd.concat(make_mag_labels(frames, h), names=KEY)
++    # one symbol per call: the cross-sectional rules of make_mag_labels (one missing close voids the session for every
++    # symbol, the median) belong to mmf; only r, status and label_end_date are used here, and they are per symbol.
++    lab = pd.concat({s: make_mag_labels({s: f}, h)[s] for s, f in frames.items()}, names=KEY)
+     rv = pd.concat({s: (np.log(f["close"] / f["close"].shift(1)) ** 2).rolling(h, min_periods=h).sum().shift(-h) for s, f in frames.items()}, names=KEY)
+     return pd.DataFrame({"r": lab["realized_return"].astype(float), "status": lab["status"].astype(str),
+                          "label_end_date": lab["label_end_date"], "logrv": np.log(rv + EPS)})
+@@ -119,7 +135,8 @@ def frame(fr, h):
+     """{symbol: OHLC frame} -> one row per (symbol, session) with FEATS, the targets and the naive sigma;
+     usable = ok label and finite inputs."""
+     d = features(fr).join(targets(fr, h)).join(naive_sigma(fr, h).rename("naive")).reset_index()
+-    d["usable"] = (d["status"] == "ok") & np.isfinite(d[[*FEATS, "naive", "logrv", "r"]].to_numpy(dtype=float)).all(axis=1)
++    enough = d["as_of_session"].map(contributors(fr)) >= min_contributors(len(fr))
++    d["usable"] = enough & (d["status"] == "ok") & np.isfinite(d[[*FEATS, "naive", "logrv", "r"]].to_numpy(dtype=float)).all(axis=1)
+     return d
+ 
+ 
+@@ -199,7 +216,8 @@ TRAIN_HINT = "run `.venv/bin/python -m ai_core.models.rangecast.rangecast train`
+ 
+ def train_bundle(fr):
+     """{"version", h: {"model", "z"}}: regression on every labelled row before the last HOLD sessions, z from those."""
+-    out = {"version": VERSION}
++    out = {"version": VERSION, "symbols": sorted(fr), "cutoff": str(max(f.index[-1] for f in fr.values()).date()),
++           "min_contributors": min_contributors(len(fr))}
+     for h in HORIZONS:
+         d = frame(fr, h)
+         d = d[d["usable"]]
+@@ -221,19 +239,41 @@ def load_bundle(path=BUNDLE):
+     return b
+ 
+ 
++def symbols_of(bundle):
++    """The symbols a bundle was fit on (*_mkt depends on the set); bundles before R13 carry none and mean the 15."""
++    return bundle.get("symbols", PC.TICKERS)
++
++
++def emission_mask(frames):
++    """(symbol, as_of_session) -> emit, reason: whether live predict gives a row for that session, from data up to it.
++    The single emission policy of predict_rows and of the R13 scoring. reason is "" or, first match: low_contributors,
++    har_window_incomplete, seam (a daily move above the sync band in the last SEAM_SESSIONS sessions)."""
++    x = features(frames)
++    low = contributors(frames) < min_contributors(len(frames))
++    out = {}
++    for s, f in frames.items():
++        finite = np.isfinite(x.loc[s].to_numpy(dtype=float)).all(axis=1)
++        jump = (f["close"].pct_change(fill_method=None).abs() > PC.SYNC_RET_BAND).astype(float)
++        seam = jump.rolling(SEAM_SESSIONS, min_periods=1).max().to_numpy() > 0
++        reason = np.select([low.reindex(f.index).to_numpy(dtype=bool), ~finite, seam],
++                           ["low_contributors", "har_window_incomplete", "seam"], default="")
++        out[s] = pd.DataFrame({"emit": reason == "", "reason": reason}, index=f.index)
++    return pd.concat(out, names=KEY)
++
++
+ def predict_rows(fr, bundle, created_at=None):
+-    """range_forecast tuples for the newest session of the frames. A symbol whose HAR window has a missing bar or a
+-    daily move above the sync band (a re-based series) gets no row: its band would be built on a broken history."""
++    """range_forecast tuples for the newest session of the frames, for the symbols emission_mask lets through: a symbol
++    whose HAR window is incomplete or holds a re-based move gets no row, and below the market share nobody does."""
+     from datetime import datetime, timezone
+     created_at = created_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
+     x = features(fr)
++    mask = emission_mask(fr)
+     out = []
+     for s, f in fr.items():
+         base = f.index[-1]
+-        mine = x.loc[s]
+-        seam = (f["close"].pct_change(fill_method=None).tail(SEAM_SESSIONS).abs() > PC.SYNC_RET_BAND).any()
+-        if seam or not np.isfinite(mine.loc[base].to_numpy(dtype=float)).all():
++        if not mask.at[(s, base), "emit"]:
+             continue
++        mine = x.loc[s]
+         hist = mine[np.isfinite(mine.to_numpy(dtype=float)).all(axis=1)].tail(RISK_WINDOW)
+         for h in HORIZONS:
+             sig = sigma(bundle[h]["model"], hist[FEATS])
+@@ -251,10 +291,43 @@ def write_rows(c, rows):
+     return c.total_changes - n
+ 
+ 
++def expected_session(now, holidays):
++    """The latest session that should be stored at `now` (machine time): today from SESSION_DATA_READY on a trading day."""
++    day = now.date() if now.strftime("%H:%M") >= PC.SESSION_DATA_READY else (now - pd.Timedelta(days=1)).date()
++    return np.busday_offset(np.datetime64(day, "D"), 0, roll="backward", holidays=holidays)
++
++
++def _predict(a):
++    from ai_core.news import storage
++    bundle = load_bundle(a.bundle) if a.bundle else load_bundle()
++    # a bundle without "symbols" keeps the old strict path: build_panel raises when the symbols are not aligned
++    panel = (build_panel_ragged(symbols_of(bundle), stock_dir=a.stock_dir) if "symbols" in bundle
++             else build_panel(stock_dir=a.stock_dir))
++    fr = frames_of(panel)                                    # default stock_dir: the live price store
++    base = next(iter(fr.values())).index[-1]
++    n, need = int(contributors(fr).loc[base]), min_contributors(len(fr))
++    print(f"rangecast: base {base.date()}, {n}/{len(fr)} symbols contribute to *_mkt (need {need})")
++    expected = expected_session(pd.Timestamp.now(), load_holidays())
++    if np.datetime64(base.date(), "D") < expected:
++        print(f"rangecast: WARNING newest stored session {base.date()} is older than the last closed session {expected}")
++    if n < need:
++        raise SystemExit(f"rangecast: only {n}/{len(fr)} symbols have the newest session's HAR window, no forecast")
++    rows = predict_rows(fr, bundle)
++    today = emission_mask(fr).xs(base, level="as_of_session")
++    for s, reason in today.loc[~today["emit"], "reason"].items():
++        print(f"rangecast: no row for {s}: {reason}")
++    added = write_rows(storage.connect(a.db) if a.db else storage.connect(), rows)
++    print(f"range_forecast: {added} rows added of {len(rows)} ({VERSION}, base {base.date()})")
++
++
+ def main(argv=None):
+     ap = argparse.ArgumentParser(prog="rangecast", description=__doc__)
+     ap.add_argument("cmd", choices=["eval", "train", "predict"])
+     ap.add_argument("--stock-dir")
++    ap.add_argument("--universe", choices=["15", "31"], default="15", help="train: which symbols")
++    ap.add_argument("--out", help="train: a new bundle path (never overwritten); required for --universe 31")
++    ap.add_argument("--bundle", help="predict: a candidate bundle, only together with --db")
++    ap.add_argument("--db", help="predict: a scratch database for the candidate's rows")
+     a = ap.parse_args(argv)
+     if a.cmd == "eval":
+         if not a.stock_dir:
+@@ -264,16 +337,22 @@ def main(argv=None):
+         (paths.RANGECAST / "eval.md").write_text(out)
+         print(out)
+         return
+-    fr = frames_of(build_panel(stock_dir=a.stock_dir))       # default: the live price store
+-    if a.cmd == "train":
+-        import joblib
+-        paths.RANGECAST.mkdir(parents=True, exist_ok=True)
+-        joblib.dump(train_bundle(fr), BUNDLE)
+-        print(f"wrote {BUNDLE}")
++    if a.cmd == "predict":
++        if bool(a.bundle) != bool(a.db):
++            ap.error("--bundle and --db go together")
++        _predict(a)
+         return
+-    from ai_core.news import storage
+-    rows = predict_rows(fr, load_bundle())
+-    print(f"range_forecast: {write_rows(storage.connect(), rows)} rows added of {len(rows)} ({VERSION}, base {rows[0][1] if rows else '-'})")
++    import joblib
++    if a.universe == "31" and not a.out:
++        ap.error("--universe 31 needs --out")
++    if a.out and Path(a.out).exists():
++        raise SystemExit(f"{a.out} exists: train --out never overwrites a file")
++    panel = (build_panel_ragged(PC.UNIVERSE31, stock_dir=a.stock_dir) if a.universe == "31"
++             else build_panel(stock_dir=a.stock_dir))
++    out = Path(a.out) if a.out else BUNDLE
++    out.parent.mkdir(parents=True, exist_ok=True)
++    joblib.dump(train_bundle(frames_of(panel)), out)
++    print(f"wrote {out}")
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/ai_core/prices/audit.py b/ai_core/prices/audit.py
+new file mode 100644
+index 0000000..b78c172
+--- /dev/null
++++ b/ai_core/prices/audit.py
+@@ -0,0 +1,60 @@
++"""Audit of a price directory: missing sessions, price steps above the sync band, zero volume, basis against a
++reference directory.
++
++Use: python -m ai_core.prices.audit --stock-dir D --symbols A B ... [--ref-dir R] --out report.md
++"""
++import argparse
++from pathlib import Path
++
++import numpy as np
++import pandas as pd
++
++from . import config as C
++from .data import build_panel_ragged, load_ohlcv, stock_path
++
++TABLE_COLS = ["symbol", "rows", "first", "last", "gaps", "jumps", "gap_jumps", "max_abs_ret", "zero_volume", "basis_diff_max"]
++EVENT_COLS = ["symbol", "date", "prev_date", "prev_close", "close", "sessions_between", "ret", "reason"]
++
++
++def audit(stock_dir, symbols, ref_dir=None, holidays=None) -> tuple[pd.DataFrame, pd.DataFrame]:
++    """(one row per symbol, one row per price step above C.SYNC_RET_BAND). Sessions are those of the shared calendar of
++    `symbols`; a step between two rows more than one session apart is a gap_jump, counted apart from jumps."""
++    cal = build_panel_ragged(list(symbols), stock_dir=stock_dir, holidays=holidays).calendar
++    table, events = [], []
++    for s in symbols:
++        close = load_ohlcv(s, stock_dir)["close"]
++        pos = cal.get_indexer(close.index)
++        between, ret = np.diff(pos), close.to_numpy()[1:] / close.to_numpy()[:-1] - 1
++        for i in np.flatnonzero(np.abs(ret) > C.SYNC_RET_BAND):
++            events.append((s, close.index[i + 1].date(), close.index[i].date(), float(close.iloc[i]), float(close.iloc[i + 1]),
++                           int(between[i]), float(ret[i]), "jump" if between[i] == 1 else "gap_jump"))
++        mine = [e for e in events if e[0] == s]
++        basis = np.nan
++        if ref_dir is not None and stock_path(s, ref_dir).exists():
++            ref = load_ohlcv(s, ref_dir)["close"]
++            common = close.index.intersection(ref.index)
++            if len(common):
++                basis = float((close[common] - ref[common]).abs().max())
++        table.append((s, len(close), close.index[0].date(), close.index[-1].date(), int(pos[-1] - pos[0] + 1 - len(close)),
++                      sum(e[-1] == "jump" for e in mine), sum(e[-1] == "gap_jump" for e in mine),
++                      float(np.abs(ret).max()) if len(ret) else 0.0,
++                      int((load_ohlcv(s, stock_dir)["volume"] == 0).sum()), basis))
++    return pd.DataFrame(table, columns=TABLE_COLS), pd.DataFrame(events, columns=EVENT_COLS)
++
++
++def main(argv=None):
++    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
++    ap.add_argument("--stock-dir", required=True)
++    ap.add_argument("--symbols", nargs="+", required=True)
++    ap.add_argument("--ref-dir")
++    ap.add_argument("--out", required=True)
++    a = ap.parse_args(argv)
++    table, events = audit(a.stock_dir, a.symbols, ref_dir=a.ref_dir)
++    text = (f"# Kiểm toán giá\n\nThư mục: `{a.stock_dir}`. Đối chiếu: `{a.ref_dir}`. Ngưỡng bước giá: {C.SYNC_RET_BAND}.\n\n"
++            f"## Theo mã\n\n{table.to_markdown(index=False)}\n\n## Bước giá vượt ngưỡng\n\n{events.to_markdown(index=False)}\n")
++    Path(a.out).write_text(text)
++    print(table.to_string(index=False))
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/ai_core/prices/config.py b/ai_core/prices/config.py
+index 3c83968..c64a92e 100644
+--- a/ai_core/prices/config.py
++++ b/ai_core/prices/config.py
+@@ -15,6 +15,9 @@ STOCK_FILE = "{ticker}_stock.parquet"       # tên file dữ liệu của một
+ STOCK_CSV_GLOB = "*_stock.csv"              # mẫu tên file CSV gốc dùng khi đồng bộ dữ liệu
+ 
+ TICKERS = ["FPT", "VNM", "STB", "ACB", "SSI", "VIC", "HPG", "VCB", "MSN", "MBB", "GAS", "MWG", "VPB", "VRE", "TCB"]
++# pooled31 của docs/superpowers/specs/2026-11-16-volcast-expansion-contract.md (rangecast R13); KHÔNG phải danh mục VN30 chính thức
++UNIVERSE31 = ("ACB BCM BID BVH CTG FPT GAS GVR HDB HPG MBB MSN MWG NVL PLX POW SAB SHB SSB SSI STB TCB TPB VCB VHM VIB VIC "
++              "VJC VNM VPB VRE").split()
+ 
+ TIME_COL = "time"                           # cột thời gian, một dòng mỗi phiên giao dịch
+ PRICE_COLS = ("open", "high", "low", "close")
+diff --git a/ai_core/prices/data.py b/ai_core/prices/data.py
+index f8fec6e..8df741c 100644
+--- a/ai_core/prices/data.py
++++ b/ai_core/prices/data.py
+@@ -3,7 +3,7 @@
+ Mọi mã phải có cùng dãy ngày, mỗi phiên một dòng (ai_core/prices/sync.py bảo đảm). Panel không chứa gì về mô hình."""
+ import json
+ import warnings
+-from dataclasses import dataclass
++from dataclasses import dataclass, replace
+ from pathlib import Path
+ 
+ import numpy as np
+@@ -109,3 +109,19 @@ def build_panel(tickers=C.TICKERS, raw: dict[str, pd.DataFrame] | None = None, s
+              for t in tickers}
+     return Panel(dates, stamps, {t: np.log(raw[t][C.TARGET_COL].to_numpy(np.float64)) for t in tickers}, dataset_id,
+                  ohlcv, trading_calendar(dates[0], dates[-1], holidays, observed=dates), gaps)
++
++
++def build_panel_ragged(tickers, raw: dict[str, pd.DataFrame] | None = None, stock_dir=None,
++                       holidays: np.ndarray | None = None) -> Panel:
++    """build_panel cho các mã không cùng dãy ngày (niêm yết muộn, thiếu phiên): đệm NaN theo hợp các ngày, không điền.
++
++    dataset_id lấy thẳng từ stock_dir/manifest.json khi đọc từ file; KHÔNG kiểm manifest có khớp dữ liệu (khác
++    manifest_id). Mất chốt "mọi mã cùng dãy ngày" của build_panel: người gọi phải tự kiểm số mã có dữ liệu."""
++    from_files = raw is None
++    raw = load_raw(tickers, stock_dir) if from_files else raw
++    idx = pd.DatetimeIndex(sorted(set().union(*(raw[t].index for t in tickers))), name="date")
++    stamp = pd.concat([raw[t]["stamp"] for t in tickers]).groupby(level=0).first().reindex(idx)
++    padded = {t: raw[t].reindex(idx).assign(stamp=stamp) for t in tickers}
++    panel = build_panel(tickers, raw=padded, holidays=holidays)
++    path = Path(C.STOCK_DIR if stock_dir is None else stock_dir) / "manifest.json"
++    return replace(panel, dataset_id=json.loads(path.read_text()).get("dataset_id")) if from_files and path.exists() else panel
+diff --git a/tests/models/rangecast/test_r13.py b/tests/models/rangecast/test_r13.py
+new file mode 100644
+index 0000000..4181d5d
+--- /dev/null
++++ b/tests/models/rangecast/test_r13.py
+@@ -0,0 +1,264 @@
++"""R13 runner and grader: fold-bound bootstrap, pair sets, emission accounting, gates, single run."""
++import copy
++import json
++
++import numpy as np
++import pandas as pd
++import pytest
++
++from ai_core.models.rangecast import r13 as X
++from ai_core.models.rangecast import rangecast as R
++from ai_core.prices import config as PC
++from ai_core.prices.snapshot import build_manifest, freeze, write_manifest
++from ai_core.prices.splits import Fold
++from tests.models.rangecast.test_rangecast import _frames
++
++NO_HOLIDAYS = np.array([], "datetime64[D]")
++
++
++# --- bootstrap ------------------------------------------------------------------------------------------------------
++def test_blocks_never_cross_a_fold():
++    lengths, rng = [25, 40, 30], np.random.default_rng(1)
++    for _ in range(500):
++        idx = X.fold_block_indices(lengths, 20, rng)
++        offset = 0
++        for n in lengths:
++            part = idx[offset:offset + n]
++            assert len(part) == n and part.min() >= offset and part.max() < offset + n
++            for k in range(0, n, 20):
++                assert (np.diff(part[k:k + 20]) == 1).all()
++            offset += n
++        assert len(idx) == sum(lengths)
++
++
++def test_short_fold_raises():
++    with pytest.raises(ValueError):
++        X.fold_block_indices([19, 40], 20, np.random.default_rng(0))
++
++
++def _dates(n):
++    return pd.bdate_range("2024-01-01", periods=n)
++
++
++def test_fold_offsets_cancel():
++    d = _dates(80)
++    a = np.r_[np.ones(40), -np.ones(40)]
++    mean, lo, hi = X.fold_block_diff(a, np.zeros(80), d, ["a"] * 40 + ["b"] * 40, n=300)
++    assert mean == lo == hi == 0
++
++
++def test_fold_block_diff_rejects_a_date_in_two_folds():
++    d = _dates(40).append(_dates(40))
++    with pytest.raises(ValueError):
++        X.fold_block_diff(np.zeros(80), np.zeros(80), d, ["a"] * 40 + ["b"] * 40, n=10)
++
++
++# --- pairing and counting -------------------------------------------------------------------------------------------
++def _pairs(shift=0.0, n=60, symbols=("ACB", "FPT")):
++    rows = [(s, day, "A", 2, 0.01, 0.02 + shift) for s in symbols for day in _dates(n)]
++    return pd.DataFrame(rows, columns=["symbol", "as_of_session", "fold", "h", "r", "pb"])
++
++
++def test_compare_subset_sign_and_zero():
++    out = X.compare_subset(_pairs(-0.001), _pairs(), ["ACB", "FPT"], 2)
++    assert out["mean"] == pytest.approx(-0.001) and out["hi"] < 0 and (out["n"], out["n_days"]) == (120, 60)
++    same = X.compare_subset(_pairs(), _pairs(), ["ACB", "FPT"], 2)
++    assert same["mean"] == same["lo"] == same["hi"] == 0
++
++
++def test_compare_subset_averages_symbols_of_a_day_together():
++    a, b = _pairs(), _pairs()
++    a.loc[a.symbol == "ACB", "pb"] += 1
++    a.loc[a.symbol == "FPT", "pb"] -= 1
++    out = X.compare_subset(a, b, ["ACB", "FPT"], 2)
++    assert out["lo"] == pytest.approx(0, abs=1e-12) and out["hi"] == pytest.approx(0, abs=1e-12)
++
++
++@pytest.mark.parametrize("break_it", [
++    lambda a: pd.concat([a, a.iloc[:1]]),                       # duplicate key
++    lambda a: a.iloc[1:],                                        # a row only on one side
++    lambda a: a.assign(pb=a.pb.where(a.index != 0)),             # NaN loss
++    lambda a: a.assign(r=a.r.where(a.index != 0, 0.5)),          # different realised return
++])
++def test_compare_subset_refuses_bad_pairs(break_it):
++    with pytest.raises(ValueError):
++        X.compare_subset(break_it(_pairs()), _pairs(), ["ACB", "FPT"], 2)
++
++
++def test_pair_sets_count_every_eligible_key():
++    idx = pd.Index(list("abcd"))
++    both, only15, only31, neither = X.pair_sets(pd.Series([True, False, True, False], idx),
++                                                pd.Series([True, True, False, False], idx))
++    assert [list(s) for s in (both, only15, only31, neither)] == [["a"], ["b"], ["c"], ["d"]]
++    with pytest.raises(ValueError):
++        X.pair_sets(pd.Series([True], pd.Index(["a"])), pd.Series([True], pd.Index(["b"])))
++
++
++# --- grade ----------------------------------------------------------------------------------------------------------
++def _metrics():
++    counts = {"eligible": 1000, "emitted": 1000, "scored": 1000}
++    both = {2: dict(counts), 5: dict(counts)}
++    return {"counts": {"har31": {"production15": copy.deepcopy(both), "expansion16": copy.deepcopy(both)},
++                       "har15": {"production15": copy.deepcopy(both)}},
++            "g1": {"cov2": 0.80, "cov5": 0.80, "d2_hi": -0.0001, "d5_hi": -0.0001},
++            "g2": {g: {2: 0.80, 5: 0.80} for g in ("production15", "expansion16")},
++            "g3": {2: 0.0001, 5: 0.0001},
++            "g4": {h: {"both": 990, "only15": 10} for h in (2, 5)}}
++
++
++def _graded(change):
++    m = _metrics()
++    change(m)
++    return X.grade(m)
++
++
++def test_grade_pass():
++    assert X.grade(_metrics())["outcome"] == "PASS"
++
++
++@pytest.mark.parametrize("change,outcome", [
++    (lambda m: m["g1"].update(d5_hi=0.0001), "FAIL"),                 # only "có lưu ý"
++    (lambda m: m["g1"].update(cov2=0.84), "FAIL"),
++    (lambda m: m["g2"]["expansion16"].update({5: 0.7499}), "FAIL"),
++    (lambda m: m["g2"]["production15"].update({2: 0.75}), "PASS"),
++    (lambda m: m["g3"].update({5: 0.0002}), "PASS"),
++    (lambda m: m["g3"].update({2: 0.00020001}), "FAIL"),
++    (lambda m: m["g4"][2].update(both=979, only15=21), "FAIL"),
++    (lambda m: m["g4"][2].update(both=980, only15=20), "PASS"),
++    (lambda m: m["counts"]["har31"]["expansion16"][5].update(emitted=975, scored=975), "FAIL"),
++    (lambda m: m["counts"]["har31"]["production15"][2].update(emitted=980, scored=980), "PASS"),
++    (lambda m: m["counts"]["har15"]["production15"][2].update(emitted=500, scored=500), "PASS"),   # 15-arm rate: reported only
++    (lambda m: m["counts"]["har31"]["production15"][2].update(emitted=980, scored=979), "INVALID"),
++    (lambda m: m["counts"]["har15"]["production15"][5].update(scored=999), "INVALID"),
++    (lambda m: (m["g3"].update({2: 1.0}), m["counts"]["har31"]["production15"][2].update(scored=999)), "INVALID"),
++    (lambda m: m["g3"].update({2: float("nan")}), "INVALID"),
++    (lambda m: m.pop("g4"), "INVALID"),
++])
++def test_grade_gates(change, outcome):
++    assert _graded(change)["outcome"] == outcome
++
++
++def test_grade_keeps_the_verdict_text():
++    out = _graded(lambda m: m["g1"].update(d5_hi=0.0001))
++    assert out["gates"]["G1"] == {"ok": False, "verdict": "Dùng được, có lưu ý"}
++
++
++# --- the pipeline on synthetic frames -------------------------------------------------------------------------------
++N = 520
++
++
++def _u31():
++    fr = {s: _frames(n=N, syms=("AAA",), seed=i)["AAA"] for i, s in enumerate(PC.UNIVERSE31)}
++    fr["SHB"].iloc[400:, :4] *= 1.10                 # a jump inside an eval block
++    fr["FPT"].iloc[430, :4] = np.nan                 # a missing session inside an eval block
++    return fr
++
++
++def _folds(fr):
++    cal = fr["ACB"].index
++    return [Fold("one", cal[250], cal[290], cal[330], cal[400]), Fold("two", cal[330], cal[370], cal[420], cal[N - 1])]
++
++
++@pytest.fixture(scope="module")
++def computed():
++    fr = _u31()
++    return fr, X.compute(fr, _folds(fr))
++
++
++def test_every_emitted_eligible_key_is_scored(computed):
++    _, out = computed
++    for arm, groups in out["metrics"]["counts"].items():
++        for g, by_h in groups.items():
++            for h, c in by_h.items():
++                assert 0 < c["emitted"] <= c["eligible"] and c["scored"] == c["emitted"], (arm, g, h, c)
++    assert X.grade(out["metrics"])["outcome"] in ("PASS", "FAIL")
++
++
++def test_eligible_does_not_depend_on_what_the_model_emits(computed):
++    fr, out = computed
++    e = out["elig31"]
++    shb = e[(e.symbol == "SHB") & (~e.emit)]
++    assert len(shb) > 0                              # eligible rows after the jump that live would not emit stay counted
++    assert (e[e.symbol == "SHB"].groupby("h").size() > e[(e.symbol == "SHB") & e.emit].groupby("h").size()).all()
++
++
++def test_pair_sets_cover_the_eligible_keys_of_production15(computed):
++    _, out = computed
++    for h in R.HORIZONS:
++        c = out["pair_counts"][h]
++        assert sum(c.values()) == out["metrics"]["counts"]["har31"]["production15"][h]["eligible"]
++
++
++# --- the single run -------------------------------------------------------------------------------------------------
++def _snapshot(tmp_path):
++    d = tmp_path / "stage"
++    d.mkdir()
++    for s, f in _u31().items():
++        g = f.dropna()
++        pd.DataFrame({"time": (g.index + pd.Timedelta(hours=7)).tz_localize("UTC"), **{c: g[c].to_numpy() for c in
++                      ["open", "high", "low", "close", "volume"]}}).to_parquet(d / f"{s}_stock.parquet", index=False)
++    write_manifest(d, build_manifest(d, "synthetic", "t", True, NO_HOLIDAYS))
++    did = freeze(d)
++    return d / "snapshots" / did[:16], did
++
++
++def test_run_end_to_end_then_refuses_a_second_time(tmp_path, monkeypatch):
++    snap, did = _snapshot(tmp_path)
++    monkeypatch.setattr(X, "folds", lambda: _folds(_u31()))
++    monkeypatch.setattr(X, "load_holidays", lambda: NO_HOLIDAYS)
++    out = X.run(snap, tmp_path / "runs", did, X.code_hashes()["combined"])
++    assert sorted(p.name for p in out.iterdir()) == ["SCORED", "eval15.md", "eval31.md", "pair_sets.parquet", "result.json",
++                                                     "rows15.parquet", "rows31.parquet"]
++    res = json.loads((out / "result.json").read_text())
++    assert res["dataset_id"] == did and res["outcome"] in ("PASS", "FAIL")
++    assert res["code_sha256"]["combined"] == X.code_hashes()["combined"] and res["config"]["g3_margin"] == 0.0002
++    with pytest.raises(SystemExit, match="SCORED"):
++        X.run(snap, tmp_path / "runs", did, X.code_hashes()["combined"])
++
++
++def test_a_crash_in_the_second_arm_writes_nothing_and_can_be_rerun(tmp_path, monkeypatch):
++    snap, did = _snapshot(tmp_path)
++    locked = (did, X.code_hashes()["combined"])
++    monkeypatch.setattr(X, "folds", lambda: _folds(_u31()))
++    monkeypatch.setattr(X, "load_holidays", lambda: NO_HOLIDAYS)
++    real, calls = X._arm, []
++
++    def second_fails(*a, **k):
++        calls.append(1)
++        if len(calls) == 2:
++            raise RuntimeError("boom")
++        return real(*a, **k)
++
++    monkeypatch.setattr(X, "_arm", second_fails)
++    with pytest.raises(RuntimeError):
++        X.run(snap, tmp_path / "runs", *locked)
++    assert not (tmp_path / "runs").exists() or not any((tmp_path / "runs").iterdir())
++    monkeypatch.setattr(X, "_arm", real)
++    assert (X.run(snap, tmp_path / "runs", *locked) / "SCORED").exists()
++
++
++def test_run_refuses_bad_inputs_before_computing(tmp_path, monkeypatch):
++    snap, did = _snapshot(tmp_path)
++    (snap / "ACB_stock.parquet").write_bytes(b"x")
++    monkeypatch.setattr(X, "load_holidays", lambda: NO_HOLIDAYS)
++    with pytest.raises(ValueError):
++        X.run(snap, tmp_path / "runs", did, X.code_hashes()["combined"])
++    assert not (tmp_path / "runs").exists()
++
++
++@pytest.mark.parametrize("which", ["dataset_id", "code_sha256"])
++def test_run_refuses_a_snapshot_or_code_other_than_the_locked_one(tmp_path, monkeypatch, which):
++    snap, did = _snapshot(tmp_path)
++    monkeypatch.setattr(X, "load_holidays", lambda: NO_HOLIDAYS)
++    monkeypatch.setattr(X, "compute", lambda *a, **k: pytest.fail("scored an input that was not locked"))
++    locked = {"dataset_id": did, "code_sha256": X.code_hashes()["combined"], which: "0" * 64}
++    with pytest.raises(SystemExit, match=which):
++        X.run(snap, tmp_path / "runs", **locked)
++    assert not (tmp_path / "runs").exists()
++
++
++def test_cli_requires_the_locked_values(tmp_path):
++    for missing in (["--dataset-id", "a"], ["--code-sha256", "b"]):
++        with pytest.raises(SystemExit) as e:
++            X.main(["--snapshot", str(tmp_path), "--out-root", str(tmp_path / "runs"), *missing])
++        assert e.value.code == 2
+diff --git a/tests/models/rangecast/test_rangecast.py b/tests/models/rangecast/test_rangecast.py
+index 6bd8b70..70dcda4 100644
+--- a/tests/models/rangecast/test_rangecast.py
++++ b/tests/models/rangecast/test_rangecast.py
+@@ -126,14 +126,14 @@ def test_predict_uses_the_newest_stored_session_and_never_rewrites_an_older_one(
+ 
+ 
+ def test_ticker_with_a_gap_or_a_jump_in_the_har_window_gets_no_row_others_do():
+-    fr = _frames(n=420)
++    fr = _many(10)                                           # 10 symbols: one may drop out and *_mkt stays valid (9 needed)
+     b = R.train_bundle(_cut(fr, 400))
+     gap = {s: f.copy() for s, f in fr.items()}
+-    gap["BBB"].iloc[410, :4] = np.nan
+-    assert {r[0] for r in R.predict_rows(gap, b)} == {"AAA", "CCC"}
++    gap["S01"].iloc[410, :4] = np.nan
++    assert {r[0] for r in R.predict_rows(gap, b)} == set(fr) - {"S01"}
+     jump = {s: f.copy() for s, f in fr.items()}
+-    jump["CCC"].iloc[412:, :4] *= 1.10                       # a re-based series: one session moves 10%
+-    assert {r[0] for r in R.predict_rows(jump, b)} == {"AAA", "BBB"}
++    jump["S02"].iloc[412:, :4] *= 1.10                       # a re-based series: one session moves 10%
++    assert {r[0] for r in R.predict_rows(jump, b)} == set(fr) - {"S02"}
+ 
+ 
+ def test_predict_without_a_usable_bundle_exits_with_the_train_hint(tmp_path):
+@@ -143,3 +143,203 @@ def test_predict_without_a_usable_bundle_exits_with_the_train_hint(tmp_path):
+     joblib.dump({"version": "rangecast-v0"}, tmp_path / "old.joblib")
+     with pytest.raises(SystemExit, match="rangecast train"):
+         R.load_bundle(tmp_path / "old.joblib")
++
++
++def test_one_symbols_gap_does_not_drop_other_symbols_labels():
++    for h in (2, 5):
++        clean = R.targets(_frames(), h)
++        fr = _frames()
++        fr["CCC"].iloc[100, :4] = np.nan
++        t = R.targets(fr, h)
++        pd.testing.assert_series_equal(t.loc["AAA"]["status"], clean.loc["AAA"]["status"])
++        bad = np.flatnonzero((t.loc["CCC"]["status"] == "missing_session").to_numpy())
++        assert list(bad) == list(range(100 - h, 101))
++
++
++def test_gap_blanks_the_har_windows_that_cross_it():
++    fr = _frames()
++    fr["CCC"].iloc[100, :4] = np.nan
++    m = R.features(fr).loc["CCC"]["har_rv_m"]
++    assert m.iloc[100:123].isna().all() and np.isfinite(m.iloc[123])
++
++
++def test_jump_is_seam_only_inside_the_label_window():
++    fr = _frames()
++    fr["AAA"].iloc[100:, :4] *= 1.10
++    for h in (2, 5):
++        seam = np.flatnonzero((R.targets(fr, h).loc["AAA"]["status"] == "seam").to_numpy())
++        assert list(seam) == list(range(100 - h, 100))
++
++
++# --- bundle universe, market-share rule, emission mask, safe CLI (plan R13 Task 5) -----------------------------------
++GOLDEN_V1 = [      # produced by the code before this change: predict_rows(_cut(_frames(n=421), 420), train_bundle(_cut(.., 400)))
++    ("AAA", 2, 17.063759677132722, -0.01796475852114649, 0.016359065585348664, 0.01175209102517607, "normal"),
++    ("AAA", 5, 17.063759677132722, -0.03353467445242281, 0.02223795201128138, 0.022979440905177267, "normal"),
++    ("BBB", 2, 10.74091982292922, -0.035717747316338914, 0.03309215060174086, 0.02357877737043923, "normal"),
++    ("BBB", 5, 10.74091982292922, -0.06143612264464061, 0.041730854629988996, 0.04271483102688578, "normal"),
++    ("CCC", 2, 15.157730556927405, -0.049057768661730804, 0.04605503703589637, 0.032609803617890044, "high"),
++    ("CCC", 5, 15.157730556927405, -0.08287959955391097, 0.05737191688263781, 0.05828523926244099, "high"),
++]
++U31 = ("ACB BCM BID BVH CTG FPT GAS GVR HDB HPG MBB MSN MWG NVL PLX POW SAB SHB SSB SSI STB TCB TPB VCB VHM VIB VIC VJC "
++       "VNM VPB VRE").split()
++NO_HOLIDAYS = np.array([], "datetime64[D]")
++
++
++def _many(k, n=420):
++    """k symbols with the same modest volatility (so none of them trips the jump band by chance)."""
++    return {f"S{i:02d}": _frames(n=n, syms=("AAA",), seed=i)["AAA"] for i in range(k)}
++
++
++def _panel(fr):
++    from ai_core.prices.data import build_panel
++    return build_panel(sorted(fr), raw={s: f.assign(stamp=f.index) for s, f in fr.items()}, holidays=NO_HOLIDAYS)
++
++
++def test_v1_rows_are_unchanged():
++    fr = _frames(n=421)
++    rows = R.predict_rows(_cut(fr, 420), R.train_bundle(_cut(fr, 400)), created_at="t")
++    assert [(r[0], r[2], r[7]) for r in rows] == [(g[0], g[1], g[6]) for g in GOLDEN_V1]
++    assert np.allclose([r[3:7] for r in rows], [g[2:6] for g in GOLDEN_V1])
++    assert {(r[1], r[8], r[9]) for r in rows} == {("2025-08-08", "rangecast-v2", "t")}
++
++
++def test_universe31_is_the_contract_set():
++    from ai_core.prices import config as PC
++    assert PC.UNIVERSE31 == U31 and set(PC.TICKERS) <= set(PC.UNIVERSE31)
++
++
++def test_symbols_of_old_bundle_falls_back_to_the_15():
++    from ai_core.prices import config as PC
++    assert R.symbols_of({"version": "rangecast-v1"}) == PC.TICKERS
++    assert R.symbols_of({"symbols": ["A"]}) == ["A"]
++
++
++def test_train_bundle_records_symbols_cutoff_and_minimum():
++    fr = _frames(n=420)
++    b = R.train_bundle(fr)
++    assert (b["symbols"], b["cutoff"], b["min_contributors"]) == (["AAA", "BBB", "CCC"], str(fr["AAA"].index[-1].date()), 3)
++
++
++def test_min_contributors():
++    assert [R.min_contributors(n) for n in (31, 15, 3, 10, 20)] == [28, 14, 3, 9, 18]
++
++
++def test_sessions_below_the_market_share_are_unusable_for_fitting():
++    fr = _many(10, 200)
++    for s in ("S00", "S01"):
++        fr[s].iloc[100, :4] = np.nan                     # 8 of 10 < 9 while their HAR windows are broken
++    d = R.frame(fr, 2)
++    day = fr["S05"].index[110]
++    assert R.contributors(fr).loc[day] == 8
++    assert not d[d.as_of_session == day]["usable"].any()
++    assert d[d.as_of_session == fr["S05"].index[150]]["usable"].all()
++
++
++def test_partial_sync_emits_nothing():
++    fr = _frames(n=421)
++    b = R.train_bundle(_cut(fr, 400))
++    for s in ("BBB", "CCC"):
++        fr[s].iloc[-1, :4] = np.nan
++    assert R.predict_rows(fr, b) == []
++    assert set(R.emission_mask(fr).xs(fr["AAA"].index[-1], level="as_of_session")["reason"]) == {"low_contributors"}
++
++
++def test_one_missing_symbol_of_31_gets_no_row_others_do():
++    fr = _many(31)
++    b = R.train_bundle(_cut(fr, 400))
++    fr["S07"].iloc[-1, :4] = np.nan
++    rows = R.predict_rows(fr, b)
++    assert len(rows) == 60 and "S07" not in {r[0] for r in rows}
++    assert R.emission_mask(fr).loc[("S07", fr["S07"].index[-1]), "reason"] == "har_window_incomplete"
++
++
++def test_seam_blocks_emission_for_23_sessions():
++    fr = _many(10, 200)
++    fr["S00"].iloc[100:, :4] *= 1.10
++    m = R.emission_mask(fr).loc["S00"]
++    assert list(m["reason"].iloc[100:123]) == ["seam"] * 23
++    assert bool(m["emit"].iloc[123]) and bool(m["emit"].iloc[99])
++
++
++def test_mask_equals_what_predict_emits_at_every_session():
++    fr = _many(10, 300)
++    fr["S00"].iloc[200:, :4] *= 1.10                     # a jump
++    fr["S01"].iloc[230, :4] = np.nan                     # one symbol misses a session
++    for s in [f"S{i:02d}" for i in range(2, 10)]:
++        if s < "S08":
++            fr[s].iloc[260, :4] = np.nan                 # most symbols miss a session
++    b = R.train_bundle(_cut(fr, 190))
++    mask = R.emission_mask(fr)
++    idx = fr["S00"].index
++    for t in range(195, 295):
++        emitted = {r[0] for r in R.predict_rows(_cut(fr, t + 1), b)}
++        today = mask.xs(idx[t], level="as_of_session")
++        assert emitted == set(today.index[today["emit"]]), str(idx[t].date())
++
++
++def test_expected_session_skips_weekends_and_holidays_and_waits_for_the_close():
++    hol = np.array(["2026-11-24"], "datetime64[D]")
++    assert str(R.expected_session(pd.Timestamp("2026-11-25 09:00"), hol)) == "2026-11-23"
++    assert str(R.expected_session(pd.Timestamp("2026-11-25 15:30"), hol)) == "2026-11-25"
++    assert str(R.expected_session(pd.Timestamp("2026-11-22 20:00"), hol)) == "2026-11-20"
++
++
++def _patch_predict(monkeypatch, fr, bundle):
++    monkeypatch.setattr(R, "load_bundle", lambda path=None: bundle)
++    monkeypatch.setattr(R, "build_panel", lambda *a, **k: _panel(fr))
++    monkeypatch.setattr(R, "build_panel_ragged", lambda *a, **k: _panel(fr))
++
++
++def test_v1_bundle_uses_the_strict_panel_and_a_symbols_bundle_the_ragged_one(tmp_path, monkeypatch):
++    fr = _frames(n=420)
++    b = R.train_bundle(_cut(fr, 400))
++    calls = []
++    for symbols, want in ((False, "build_panel"), (True, "build_panel_ragged")):
++        bundle = b if symbols else {k: v for k, v in b.items() if k != "symbols"}
++        monkeypatch.setattr(R, "load_bundle", lambda path=None, bundle=bundle: bundle)
++        for name in ("build_panel", "build_panel_ragged"):
++            monkeypatch.setattr(R, name, lambda *a, name=name, **k: calls.append(name) or _panel(fr))
++        calls.clear()
++        R.main(["predict", "--bundle", "x", "--db", str(tmp_path / f"{want}.db")])
++        assert calls == [want]
++
++
++def test_all_symbols_missing_newest_session_keeps_old_base_and_warns(tmp_path, monkeypatch, capsys):
++    fr = _frames(n=420)                                  # the data ends in 2025: older than the last closed session
++    _patch_predict(monkeypatch, fr, R.train_bundle(_cut(fr, 400)))
++    R.main(["predict", "--bundle", "x", "--db", str(tmp_path / "p.db")])
++    out = capsys.readouterr().out
++    assert "WARNING" in out and str(fr["AAA"].index[-1].date()) in out and "6 rows added of 6" in out
++
++
++def test_predict_below_the_market_share_exits_nonzero_and_writes_nothing(tmp_path, monkeypatch):
++    fr = _frames(n=420)
++    b = R.train_bundle(_cut(fr, 400))
++    fr["BBB"].iloc[-1, :4] = np.nan
++    _patch_predict(monkeypatch, fr, b)
++    with pytest.raises(SystemExit) as e:
++        R.main(["predict", "--bundle", "x", "--db", str(tmp_path / "p.db")])
++    assert e.value.code and not (tmp_path / "p.db").exists()
++
++
++def test_candidate_predict_needs_bundle_and_db_together(tmp_path):
++    for argv in (["predict", "--bundle", "x"], ["predict", "--db", str(tmp_path / "p.db")]):
++        with pytest.raises(SystemExit) as e:
++            R.main(argv)
++        assert e.value.code == 2
++
++
++def test_train_31_requires_a_new_out_path(tmp_path, monkeypatch):
++    live = tmp_path / "live.joblib"
++    monkeypatch.setattr(R, "BUNDLE", live)
++    monkeypatch.setattr(R, "build_panel_ragged", lambda *a, **k: _panel(_frames(n=420)))
++    with pytest.raises(SystemExit) as e:
++        R.main(["train", "--universe", "31"])
++    assert e.value.code == 2
++    old = tmp_path / "old.joblib"
++    old.write_text("keep")
++    with pytest.raises(SystemExit):
++        R.main(["train", "--universe", "31", "--out", str(old)])
++    assert old.read_text() == "keep"
++    R.main(["train", "--universe", "31", "--out", str(tmp_path / "new.joblib")])
++    assert (tmp_path / "new.joblib").exists() and not live.exists()
+diff --git a/tests/prices/test_audit.py b/tests/prices/test_audit.py
+new file mode 100644
+index 0000000..c16bcd7
+--- /dev/null
++++ b/tests/prices/test_audit.py
+@@ -0,0 +1,57 @@
++"""ai_core.prices.audit on synthetic parquet files."""
++import numpy as np
++import pandas as pd
++import pytest
++
++from ai_core.prices import audit as A
++
++NONE = np.array([], "datetime64[D]")
++DAYS = pd.bdate_range("2024-03-04", periods=30)
++
++
++def _write(d, sym, days, close, volume=None):
++    d.mkdir(exist_ok=True)
++    pd.DataFrame({"time": (days + pd.Timedelta(hours=7)).tz_localize("UTC"), "open": close, "high": close, "low": close,
++                  "close": close, "volume": np.ones(len(days)) if volume is None else volume}
++                 ).to_parquet(d / f"{sym}_stock.parquet", index=False)
++
++
++def _data(tmp_path):
++    close = np.full(30, 10.0)
++    close[10:] *= 1.12          # +12% across the missing session 10
++    close[20:] *= 1.10          # a one-session +10% step
++    volume = np.ones(30)
++    volume[5] = 0
++    keep = np.arange(30) != 10
++    _write(tmp_path, "X", DAYS[keep], close[keep], volume[keep])
++    _write(tmp_path, "Y", DAYS, np.full(30, 10.0))
++    ref_close = close[keep].copy()
++    ref_close[3] += 0.05
++    _write(tmp_path / "ref", "X", DAYS[keep], ref_close)
++    _write(tmp_path / "ref", "Y", DAYS, np.full(30, 10.0))
++
++
++def test_counts_gaps_jumps_and_basis(tmp_path):
++    _data(tmp_path)
++    table, events = A.audit(tmp_path, ["X", "Y"], ref_dir=tmp_path / "ref", holidays=NONE)
++    assert list(table.columns) == A.TABLE_COLS and list(events.columns) == A.EVENT_COLS
++    x, y = table.set_index("symbol").loc["X"], table.set_index("symbol").loc["Y"]
++    assert (x.rows, x.gaps, x.jumps, x.gap_jumps, x.zero_volume) == (29, 1, 1, 1, 1)
++    assert x.basis_diff_max == pytest.approx(0.05)
++    assert x.max_abs_ret == pytest.approx(0.12)
++    assert (y.gaps, y.jumps, y.gap_jumps, y.zero_volume, y.basis_diff_max) == (0, 0, 0, 0, 0)
++    assert list(zip(events.reason, events.sessions_between)) == [("gap_jump", 2), ("jump", 1)]
++
++
++def test_without_ref_dir_basis_is_nan(tmp_path):
++    _data(tmp_path)
++    table, _ = A.audit(tmp_path, ["X"], holidays=NONE)
++    assert table.basis_diff_max.isna().all()
++
++
++def test_main_writes_both_tables(tmp_path):
++    _data(tmp_path)
++    out = tmp_path / "audit.md"
++    A.main(["--stock-dir", str(tmp_path), "--symbols", "X", "Y", "--ref-dir", str(tmp_path / "ref"), "--out", str(out)])
++    text = out.read_text()
++    assert "gap_jumps" in text and "sessions_between" in text
+diff --git a/tests/prices/test_data_ragged.py b/tests/prices/test_data_ragged.py
+new file mode 100644
+index 0000000..2445eb9
+--- /dev/null
++++ b/tests/prices/test_data_ragged.py
+@@ -0,0 +1,53 @@
++"""build_panel_ragged: symbols that start late or miss sessions are padded with NaN on the shared calendar."""
++import json
++
++import numpy as np
++import pandas as pd
++import pytest
++
++from ai_core.prices.data import build_panel, build_panel_ragged
++
++NONE = np.array([], "datetime64[D]")
++DAYS = pd.bdate_range("2024-03-04", periods=30)
++
++
++def _raw(days):
++    f = pd.DataFrame({c: np.arange(1.0, len(days) + 1) for c in ["open", "high", "low", "close", "volume"]},
++                     index=pd.DatetimeIndex(days, name="date"))
++    f["stamp"] = days + pd.Timedelta(hours=7)
++    return f
++
++
++def test_late_listing_is_padded_with_nan():
++    raw = {"A": _raw(DAYS), "B": _raw(DAYS[10:])}
++    with pytest.raises(ValueError):
++        build_panel(["A", "B"], raw=dict(raw), holidays=NONE)
++    p = build_panel_ragged(["A", "B"], raw=raw, holidays=NONE)
++    assert p.dates.equals(pd.DatetimeIndex(DAYS))
++    assert p.ohlcv["B"].iloc[:10].isna().all().all()
++    assert p.ohlcv["B"].iloc[10:].notna().all().all()
++
++
++def test_matches_build_panel_when_aligned():
++    raw = {"A": _raw(DAYS), "B": _raw(DAYS)}
++    a = build_panel(["A", "B"], raw=dict(raw), holidays=NONE)
++    b = build_panel_ragged(["A", "B"], raw=dict(raw), holidays=NONE)
++    assert a.dates.equals(b.dates) and a.calendar.equals(b.calendar)
++    for s in "AB":
++        pd.testing.assert_frame_equal(a.ohlcv[s], b.ohlcv[s], check_freq=False)
++
++
++def test_missing_inner_session_is_nan_and_stamp_is_filled():
++    p = build_panel_ragged(["A", "B"], raw={"A": _raw(DAYS), "B": _raw(DAYS.delete(15))}, holidays=NONE)
++    assert p.ohlcv["B"].loc[DAYS[15]].isna().all()
++    assert p.ohlcv["B"].drop(index=DAYS[15]).notna().all().all()
++    assert not pd.isna(p.stamps).any() and len(p.stamps) == len(DAYS)
++
++
++def test_dataset_id_read_from_manifest(tmp_path):
++    for s, days in (("A", DAYS), ("B", DAYS[10:])):
++        pd.DataFrame({"time": (days + pd.Timedelta(hours=7)).tz_localize("UTC"), "open": 1.0, "high": 1.0, "low": 1.0,
++                      "close": 1.0, "volume": 1}).to_parquet(tmp_path / f"{s}_stock.parquet", index=False)
++    assert build_panel_ragged(["A", "B"], stock_dir=tmp_path, holidays=NONE).dataset_id is None
++    (tmp_path / "manifest.json").write_text(json.dumps({"dataset_id": "abc"}))
++    assert build_panel_ragged(["A", "B"], stock_dir=tmp_path, holidays=NONE).dataset_id == "abc"

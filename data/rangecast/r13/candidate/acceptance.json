@@ -1,0 +1,56 @@
+{
+  "recorded_at": "2026-11-25T11:19:59+07:00",
+  "note": "versions were recorded after R13 ran; no dist-info in .venv is newer than the staging manifest (09:07, before the run)",
+  "python": "3.14.4",
+  "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43",
+  "packages": {
+    "numpy": "2.3.5",
+    "pandas": "2.3.3",
+    "scikit-learn": "1.9.1",
+    "scipy": "1.18.1",
+    "joblib": "1.6.0",
+    "pyarrow": "26.0.0"
+  },
+  "content_check": "31/31 staging parquet equal the snapshot byte for byte and by content hash; dataset_id recomputed from content equals the locked id; refit from the snapshot gives the same 62 rows (max diff 0.0)",
+  "tests": {
+    "main_isolated_copy_with_data_and_postgres": "344 passed",
+    "mmf_isolated_copy": "280 passed, 1 skipped",
+    "worktree_without_data": "321 passed, 22 skipped, 1 error",
+    "baseline_f3363d5_test_sessions_without_data": "1 error (FileNotFoundError data/prices/FPT_stock.parquet)"
+  },
+  "base_commit": "f3363d5a962b55af65ebb710b9b87fe0dd3ad71f",
+  "candidate_code_sha256": {
+    "models/rangecast/rangecast.py": "9454d770631dfc0b1d973daea114c76a2f7e1528774127984521bad3bc41244f",
+    "models/rangecast/r13.py": "2e0dc30bc961fd11230a0d41ec7211d4407670c5e4ac786a7e32939a828706a3",
+    "models/mmf/evaluate.py": "9b164f289a8d9528a9d857a9532a4165977473f4b99d244ac031f8d3c9c3bef8",
+    "models/mmf/config.py": "dbe6e14211b606614556b7261411e7a68633fd0211974db4ffbc1ecfd7415e6b",
+    "prices/config.py": "bca7fe65141274f0a93f0ad4b5f964177aacc2dc54093827e2df507b6270bcfb",
+    "prices/data.py": "96dbb4f61c931b0fac9c63fdb76373cc3584a863450da6d9dbbcf48f5c40e740",
+    "prices/labels.py": "bf8760162368fb7768fa2aa1c428b5acec1b33093c43ca304197391b58b2a259",
+    "prices/splits.py": "933e2e7a5c9a616732a102d14722c3724c7a444ff7f1793d178b59ced3f65a3c",
+    "prices/stats.py": "bade9db5c01b5f47a50127822a8abc0ae8df8b286d08b10e90e846a38ea22cd5",
+    "prices/snapshot.py": "4aa614af3d58b9517f035a239ef70a89821a863182ab5f63f3bb774c2a1efdf6",
+    "prices/validation.py": "b095e53c5e1f0735ceae1e91158776bfb0ad91b9610ce35b25f8befa8e4fb123",
+    "combined": "42839bb6bcddd29105a9116cc74ffb965cbcd1f6de9c822a86d31cb4fd82f4a1"
+  },
+  "files_sha256": {
+    "data/rangecast/r13/runs/20261125T040405Z-b5bbfdba/SCORED": "07c2b353cfcb105bb682bee3ea7f92b05ae49c3871cf79b5db1345d6cfcff3c7",
+    "data/rangecast/r13/runs/20261125T040405Z-b5bbfdba/eval15.md": "8aa845a3bea27e21c331b2a4eac605727b5ac0f491dcb1e22040c019ca342e0e",
+    "data/rangecast/r13/runs/20261125T040405Z-b5bbfdba/eval31.md": "12b0c9e6832c0ba1fa33030535f44d45bcb0929431e964f0b8adf18dc70b67a8",
+    "data/rangecast/r13/runs/20261125T040405Z-b5bbfdba/pair_sets.parquet": "1f2a6a1e8648f6b03446c48b854f3ac4d56f5d563d830dc6542a74e1ca92c8a4",
+    "data/rangecast/r13/runs/20261125T040405Z-b5bbfdba/result.json": "caae501e6646c996934d3483a6e4dc45f851bd2e509810846b933fd237766496",
+    "data/rangecast/r13/runs/20261125T040405Z-b5bbfdba/rows15.parquet": "55b84cf14219f38d1f787d80ad1841a854b88e30d984f0cd8ceb41b39266163c",
+    "data/rangecast/r13/runs/20261125T040405Z-b5bbfdba/rows31.parquet": "df710967a647c85d448b6ecdb716a8d2289b567acc7c49bc591049ad1360c31c",
+    "data/rangecast/r13/staging/snapshots/b5bbfdba2138566c/manifest.json": "83275e483f64956ec05d5bc3a29959aaa29585331d5a9bbd77aac6b4b697fbf8",
+    "docs/reports/rangecast31_preregistration.md": "caedef4a0b1eb9fd7dbaab5bf0d4f6f330e60134d94fd23079cedafb135ae039",
+    "data/rangecast/r13/candidate/rangecast-v2.joblib": "90918322d107d43e0408141bc9314c99100b630c57fcfe212dcf60236fd8ed7e",
+    "data/rangecast/r13/candidate/predict.db": "187b5b93a0d1a0b22a97883fa4344349962e3c106753fd32ce2e337107f09b42",
+    "data/rangecast/r13/candidate/predict.log": "a8c397dcefe8bb7c758668f90a2aa38c3355a642e834df994c2f98449bb9c726",
+    "data/rangecast/r13/candidate/candidate-code.patch": "682195942abedc9653c4bd7bffc86734d88e4422e6f2c3cc38c1c9a1641d07a9",
+    "data/rangecast/r13/candidate/venv_freeze.txt": "6fe6d3d2eb7c486101b6987b2922367fa7247901f9eeca2632b77cc93552cf05",
+    "data/rangecast/r13/candidate/suite_main.log": "a2e55d7106be1b866fb29ed594c86dfbc8290d4d541f5f98d9e016fa93351917",
+    "data/rangecast/r13/candidate/suite_mmf.log": "b8ebfb3b02e8c7fa3e9d4cddb2a231e98a6fa2eace016b217370f0fea3de7f3d",
+    "data/rangecast/r13/candidate/baseline_test_sessions.log": "c0c726f80f10676c13a9312e7b1a11fce17af9080e56131398c5bd0df225a716",
+    "data/rangecast/r13/candidate/verify_content.py": "68a773b528f0bc3e0d8f3efe5890c6154fe836e41cc9bbf43d79fade6652b9ec"
+  }
+}

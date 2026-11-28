@@ -21,7 +21,7 @@
 
 ## Kết quả phần local (2026-11-28)
 
-Đã làm: Task 4, 5, 8 và Task 9 bước 1–5. **Chưa làm:** Task 1–3 (chủ máy), 6, 7, Task 9 bước 6–8, Task 10. Chưa push.
+Đã làm: Task 4, 5, 8, 9. **Chưa làm:** Task 1–3 (chủ máy), 6, 7, 10. Chưa push.
 Mọi kết quả dưới đây chạy tại máy thật bằng user vận hành, **chưa** chạy trên agent hay Jenkins; cú pháp
 `Jenkinsfile` chưa được kiểm.
 
@@ -31,10 +31,12 @@ Mọi kết quả dưới đây chạy tại máy thật bằng user vận hành
 | AI_Core, venv cài mới hoàn toàn | `pg` 42 đạt, 0 skip (đủ 33 ca từng skip); `base` 313 đạt, 1 skip; `mmf` 280 đạt, 40 skip; phân hoạch 675 = 42 + 314 + 319 |
 | Skip còn lại | 40 ca `thiếu dữ liệu`; 1 module `test_dnse_stream` thiếu `vnstock_oapi` (trên máy vận hành cũng skip) |
 | Trên bản sao có dữ liệu (đo ở Task 8) | không ca nào đổi trạng thái so với mốc, không ca nào skip vì thiếu dữ liệu |
+| `Jenkinsfile` AI_Core (Task 9 bước 6–8) | 7 khối `sh` trích từ tệp, chạy theo thứ tự trên clone sạch với venv mới: đều đạt (`mmf` 283 đạt, 40 skip; phân hoạch 678 = 42 + 314 + 322). Đỉnh RAM đo tại máy gồm cả tiến trình khác, **không** dùng để chốt máy ảo; workspace 3,7 GB |
+| Trên bản sao có dữ liệu, code cuối | nhóm 1: 323 đạt, 33 skip (356 đạt khi có PostgreSQL tạm); nhóm 2: 322 đạt, 1 skip |
 | Cài sạch | venv nền 79 giây, 1,8 GB; venv mmf 80 giây, 1,9 GB; `torch 2.14.1+cpu`, không build CUDA, không gói `nvidia-*`; tổ hợp ghi ở `requirements/ci-freeze-2026-11-28.txt` |
 
 Khác plan: thêm `ci/pg.test.sh` (hai repo) và `tests/test_data_readers_synthetic.py`; thêm `tabulate==0.10.0` (17 ca cần);
-**không** thêm `matplotlib`, `plotly`, `vnstock` (không ca nào cần). `fusion.direction.e1_rows` (bảng phụ lục cũ) không
+thêm `ci/ram.sh` (đo đỉnh RAM, có test riêng) và `/reports/`, `/.ci-venvs/` vào `.gitignore`; **không** thêm `matplotlib`, `plotly`, `vnstock` (không ca nào cần). `fusion.direction.e1_rows` (bảng phụ lục cũ) không
 có test nào trên clone sạch. Phụ thuộc gián tiếp không ghim: chỉ phụ thuộc trực tiếp được ghim.
 
 ## Global Constraints

@@ -35,6 +35,10 @@ Mọi kết quả dưới đây chạy tại máy thật bằng user vận hành
 | Trên bản sao có dữ liệu, code cuối | nhóm 1: 323 đạt, 33 skip (356 đạt khi có PostgreSQL tạm); nhóm 2: 322 đạt, 1 skip |
 | Cài sạch | venv nền 79 giây, 1,8 GB; venv mmf 80 giây, 1,9 GB; `torch 2.14.1+cpu`, không build CUDA, không gói `nvidia-*`; tổ hợp ghi ở `requirements/ci-freeze-2026-11-28.txt` |
 
+**Task 1 (2026-11-28): đạt, không phải đổi mật khẩu.** Mọi nguồn chuỗi kết nối (`StockSenseVN/.env`, `StockSenseVN-chat/.env`, `AI_Core/.env` mà `jobs/live_update.sh` đọc; API/worker khởi động bằng `--env-file` từ `StockSenseVN/.env`, không có unit systemd) đều KHÁC giá trị công khai; server đòi mật khẩu qua TCP (`fe_sendauth: no password supplied`) và cron vẫn nối được 2 phút một lần, nên role `stocksense` không dùng giá trị công khai. Chưa đọc `pg_hba` (cần sudo).
+
+**Task 2 chuẩn bị (2026-11-28, chưa chạy sudo):** tệp ở `~/ci-vm/` kèm `RUNBOOK.md`. Tên chain đổi thành `ci_in/ci_fwd/ci_out`: `fwd` là từ khóa nft, bản cũ báo `syntax error, unexpected fwd`. URL ảnh `resolute` và gói `nodejs` 22.22.1, `postgresql-18`, `python3.14-venv`, `openjdk-21-jre-headless` đã kiểm có trên 26.04.
+
 Khác plan: thêm `ci/pg.test.sh` (hai repo) và `tests/test_data_readers_synthetic.py`; thêm `tabulate==0.10.0` (17 ca cần);
 thêm `ci/ram.sh` (đo đỉnh RAM, có test riêng) và `/reports/`, `/.ci-venvs/` vào `.gitignore`; **không** thêm `matplotlib`, `plotly`, `vnstock` (không ca nào cần). `fusion.direction.e1_rows` (bảng phụ lục cũ) không
 có test nào trên clone sạch. Phụ thuộc gián tiếp không ghim: chỉ phụ thuộc trực tiếp được ghim.
@@ -128,14 +132,14 @@ Chính sách thực tế, ghi đúng như vậy: **máy ảo ra được Interne
 table inet ci_isolation
 delete table inet ci_isolation
 table inet ci_isolation {
-  chain in {
+  chain ci_in {
     type filter hook input priority -10; policy accept;
     iifname "virbr-ci" ct state established,related accept
     iifname "virbr-ci" meta nfproto ipv4 udp dport { 53, 67 } accept
     iifname "virbr-ci" meta nfproto ipv4 tcp dport 53 accept
     iifname "virbr-ci" counter drop
   }
-  chain fwd {
+  chain ci_fwd {
     type filter hook forward priority -10; policy accept;
     iifname "virbr-ci" ct state established,related accept
     iifname "virbr-ci" meta nfproto ipv6 counter drop
@@ -143,7 +147,7 @@ table inet ci_isolation {
     iifname "virbr-ci" tcp dport { 80, 443 } accept
     iifname "virbr-ci" counter drop
   }
-  chain out {
+  chain ci_out {
     type filter hook output priority -10; policy accept;
     oifname "virbr-ci" ip daddr 192.168.150.50 tcp dport 22 ct state new meta skuid != "jenkins" counter drop
   }
@@ -153,7 +157,7 @@ table inet ci_isolation {
 `drop` ở một chain là quyết định cuối, nên luật của libvirt không mở lại được. Dùng service riêng; **không** bật `nftables.service` vì `/etc/nftables.conf` mặc định có `flush ruleset`, sẽ xóa luật của Tailscale và các dịch vụ khác.
 
 - [ ] **Step 3: Viết `ci-isolation.service`** (`Type=oneshot`, `RemainAfterExit=yes`, `ExecStart=/usr/sbin/nft -f /etc/ci-isolation.nft`, `WantedBy=multi-user.target`). Không gắn cứng drop-in vào `libvirtd.service`: libvirt có thể chạy bằng daemon tách riêng (`virtqemud`, `virtnetworkd`) với socket activation.
-- [ ] **Step 4: Bật luật, cài ảo hóa, xác định cơ chế khởi động.** Chép hai tệp vào `/etc/ci-isolation.nft`, `/etc/systemd/system/`; `sudo systemctl daemon-reload && sudo systemctl enable --now ci-isolation`; `sudo apt-get install qemu-system-x86 libvirt-daemon-system virtinst cloud-image-utils`. Ghi lại daemon, socket và cơ chế autostart thật trên máy (`systemctl list-units --all 'libvirt*' 'virt*'`). Định nghĩa `ci-net` từ `ci-net.xml` (NAT, cầu `virbr-ci`, `192.168.150.1/24`, DHCP tĩnh cho MAC của máy ảo, không IPv6). **Không** `net-autostart`, **không** `virsh autostart`. Expected: `sudo nft list table inet ci_isolation` ra ba chain; các dịch vụ ghi ở step 1 vẫn chạy.
+- [ ] **Step 4: Bật luật, cài ảo hóa, xác định cơ chế khởi động.** Chép hai tệp vào `/etc/ci-isolation.nft`, `/etc/systemd/system/`; `sudo systemctl daemon-reload && sudo systemctl enable --now ci-isolation`; `sudo apt-get install qemu-system-x86 libvirt-daemon-system virtinst cloud-image-utils`. Ghi lại daemon, socket và cơ chế autostart thật trên máy (`systemctl list-units --all 'libvirt*' 'virt*'`). Định nghĩa `ci-net` từ `ci-net.xml` (NAT, cầu `virbr-ci`, `192.168.150.1/24`, DHCP tĩnh cho MAC của máy ảo, không IPv6). **Không** `net-autostart`, **không** `virsh autostart`. Expected: `sudo nft list table inet ci_isolation` ra ba chain `ci_in`, `ci_fwd`, `ci_out`; các dịch vụ ghi ở step 1 vẫn chạy.
 - [ ] **Step 5: Tạo máy ảo.**
   - Tải ảnh cloud Ubuntu 26.04 (resolute) amd64 và `SHA256SUMS`, `SHA256SUMS.gpg` từ `cloud-images.ubuntu.com` vào thư mục mới, rỗng; kiểm chữ ký và checksum, sai thì dừng. URL cụ thể chưa được kiểm khi viết plan.
   - `ssh-keygen -t ed25519 -N '' -f ~/ci-vm/agent_ed25519`.

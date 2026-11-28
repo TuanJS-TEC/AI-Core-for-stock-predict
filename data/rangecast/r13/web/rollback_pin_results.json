@@ -1,0 +1,110 @@
+[
+  {
+    "step": "0 unpinned, as live today",
+    "version": "rangecast-v1",
+    "date": "2026-11-25",
+    "symbols": 15,
+    "stale": 0,
+    "ranges_not_matching_that_version": 0,
+    "volatility_total": 15,
+    "FPT_detail_date": "2026-11-25",
+    "rows_in_forecast_ranges": 210,
+    "ok": true
+  },
+  {
+    "step": "1a pinned v1, cache warm",
+    "version": "rangecast-v1",
+    "date": "2026-11-25",
+    "symbols": 15,
+    "stale": 0,
+    "ranges_not_matching_that_version": 0,
+    "volatility_total": 15,
+    "FPT_detail_date": "2026-11-25",
+    "rows_in_forecast_ranges": 210,
+    "ok": true
+  },
+  {
+    "step": "1 pinned v1, v2 pushes 2026-11-25 behind it (inserted 62)",
+    "version": "rangecast-v1",
+    "date": "2026-11-25",
+    "symbols": 15,
+    "stale": 0,
+    "ranges_not_matching_that_version": 0,
+    "volatility_total": 15,
+    "FPT_detail_date": "2026-11-25",
+    "rows_in_forecast_ranges": 272,
+    "ok": true
+  },
+  {
+    "step": "2 switch the read path: pinned v2",
+    "version": "rangecast-v2",
+    "date": "2026-11-25",
+    "symbols": 23,
+    "stale": 0,
+    "ranges_not_matching_that_version": 0,
+    "volatility_total": 31,
+    "FPT_detail_date": "2026-11-25",
+    "rows_in_forecast_ranges": 272,
+    "ok": true
+  },
+  {
+    "step": "3 SAME-DAY ROLLBACK: pinned v1 (API ready in 0.2s)",
+    "version": "rangecast-v1",
+    "date": "2026-11-25",
+    "symbols": 15,
+    "stale": 0,
+    "ranges_not_matching_that_version": 0,
+    "volatility_total": 15,
+    "FPT_detail_date": "2026-11-25",
+    "rows_in_forecast_ranges": 272,
+    "ok": true
+  },
+  {
+    "step": "4 a cron still on v2 code pushes 2026-11-26 (synthetic, inserted 62)",
+    "version": "rangecast-v1",
+    "date": "2026-11-25",
+    "symbols": 15,
+    "stale": 0,
+    "ranges_not_matching_that_version": 0,
+    "volatility_total": 15,
+    "FPT_detail_date": "2026-11-25",
+    "rows_in_forecast_ranges": 334,
+    "ok": true
+  },
+  {
+    "step": "5 model side back on v1 pushes 2026-11-26 (synthetic, inserted 30)",
+    "version": "rangecast-v1",
+    "date": "2026-11-26",
+    "symbols": 15,
+    "stale": 0,
+    "ranges_not_matching_that_version": 0,
+    "volatility_total": 15,
+    "FPT_detail_date": "2026-11-26",
+    "rows_in_forecast_ranges": 364,
+    "ok": true
+  },
+  {
+    "step": "6 only v2 produced for 2026-11-27: pinned v1 stays on its last day (inserted 62)",
+    "version": "rangecast-v1",
+    "date": "2026-11-26",
+    "symbols": 15,
+    "stale": 0,
+    "ranges_not_matching_that_version": 0,
+    "volatility_total": 15,
+    "FPT_detail_date": "2026-11-26",
+    "rows_in_forecast_ranges": 426,
+    "ok": true
+  },
+  {
+    "step": "7 control: pin removed, newest batch wins again",
+    "version": "rangecast-v2",
+    "date": "2026-11-27",
+    "symbols": 23,
+    "stale": 0,
+    "ranges_not_matching_that_version": 0,
+    "volatility_total": 31,
+    "FPT_detail_date": "2026-11-27",
+    "rows_in_forecast_ranges": 426,
+    "ok": true
+  }
+]

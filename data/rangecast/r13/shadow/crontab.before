@@ -1,0 +1,4 @@
+*/2 * * * * "/home/administrator/TLS/tuanhm@linux/AI_Core/jobs/live_update.sh" >> "/home/administrator/TLS/tuanhm@linux/AI_Core/logs/live.log" 2>&1
+20 15 * * 1-5 cd "/home/administrator/TLS/tuanhm@linux/AI_Core" && VNSTOCK_TELEMETRY=0 VNSTOCK_DISABLE_AGENT_SETUP=1 VNSTOCK_AGENT_TARGETS=none PYTHONPATH="/home/administrator/TLS/tuanhm@linux/AI_Core" .venv/bin/python jobs/sync_prices.py >> logs/sync.log 2>&1
+40 15 * * 1-5 cd "/home/administrator/TLS/tuanhm@linux/AI_Core" && .venv/bin/python -m ai_core.fusion.finhay >> data/finhay/sync.log 2>&1
+35 15 * * 1-5 cd "/home/administrator/TLS/tuanhm@linux/AI_Core" && VNSTOCK_TELEMETRY=0 PYTHONPATH="/home/administrator/TLS/tuanhm@linux/AI_Core" /home/administrator/.venv_6x/bin/python jobs/crosscheck_tcbs.py >> logs/crosscheck.log 2>&1

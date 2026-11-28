@@ -3,7 +3,7 @@
 Mọi mã phải có cùng dãy ngày, mỗi phiên một dòng (ai_core/prices/sync.py bảo đảm). Panel không chứa gì về mô hình."""
 import json
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -109,3 +109,19 @@ def build_panel(tickers=C.TICKERS, raw: dict[str, pd.DataFrame] | None = None, s
              for t in tickers}
     return Panel(dates, stamps, {t: np.log(raw[t][C.TARGET_COL].to_numpy(np.float64)) for t in tickers}, dataset_id,
                  ohlcv, trading_calendar(dates[0], dates[-1], holidays, observed=dates), gaps)
+
+
+def build_panel_ragged(tickers, raw: dict[str, pd.DataFrame] | None = None, stock_dir=None,
+                       holidays: np.ndarray | None = None) -> Panel:
+    """build_panel cho các mã không cùng dãy ngày (niêm yết muộn, thiếu phiên): đệm NaN theo hợp các ngày, không điền.
+
+    dataset_id lấy thẳng từ stock_dir/manifest.json khi đọc từ file; KHÔNG kiểm manifest có khớp dữ liệu (khác
+    manifest_id). Mất chốt "mọi mã cùng dãy ngày" của build_panel: người gọi phải tự kiểm số mã có dữ liệu."""
+    from_files = raw is None
+    raw = load_raw(tickers, stock_dir) if from_files else raw
+    idx = pd.DatetimeIndex(sorted(set().union(*(raw[t].index for t in tickers))), name="date")
+    stamp = pd.concat([raw[t]["stamp"] for t in tickers]).groupby(level=0).first().reindex(idx)
+    padded = {t: raw[t].reindex(idx).assign(stamp=stamp) for t in tickers}
+    panel = build_panel(tickers, raw=padded, holidays=holidays)
+    path = Path(C.STOCK_DIR if stock_dir is None else stock_dir) / "manifest.json"
+    return replace(panel, dataset_id=json.loads(path.read_text()).get("dataset_id")) if from_files and path.exists() else panel

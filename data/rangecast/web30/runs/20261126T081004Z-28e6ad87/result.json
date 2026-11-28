@@ -1,0 +1,624 @@
+{
+  "scored_at": "2026-11-26T08:10:04+00:00",
+  "hosts_id": "b5bbfdba2138566cde279cf69c2abce0bda6cc05f3b2de64911d56bda4008036",
+  "guests_id": "28e6ad87dfb248f81d5944a43eb6e37544aed9c2d921da7db504e6932fa86654",
+  "code_sha256": {
+    "models/rangecast/rangecast.py": "26fc0c526b4022289517c110b38101a53db97be0bc83d572030f5c027b2b21a4",
+    "models/rangecast/r13.py": "2e0dc30bc961fd11230a0d41ec7211d4407670c5e4ac786a7e32939a828706a3",
+    "models/mmf/evaluate.py": "9b164f289a8d9528a9d857a9532a4165977473f4b99d244ac031f8d3c9c3bef8",
+    "models/mmf/config.py": "dbe6e14211b606614556b7261411e7a68633fd0211974db4ffbc1ecfd7415e6b",
+    "prices/config.py": "8e09504c6d1f38666c400c088e91509da8181b073b18ae788b9744e75cd0d626",
+    "prices/data.py": "96dbb4f61c931b0fac9c63fdb76373cc3584a863450da6d9dbbcf48f5c40e740",
+    "prices/labels.py": "bf8760162368fb7768fa2aa1c428b5acec1b33093c43ca304197391b58b2a259",
+    "prices/splits.py": "933e2e7a5c9a616732a102d14722c3724c7a444ff7f1793d178b59ced3f65a3c",
+    "prices/stats.py": "bade9db5c01b5f47a50127822a8abc0ae8df8b286d08b10e90e846a38ea22cd5",
+    "prices/snapshot.py": "4aa614af3d58b9517f035a239ef70a89821a863182ab5f63f3bb774c2a1efdf6",
+    "prices/validation.py": "b095e53c5e1f0735ceae1e91158776bfb0ad91b9610ce35b25f8befa8e4fb123",
+    "models/rangecast/r14.py": "874a7fd7bf9493774a8a07596dab6d39159aff81d40faab74d1d7664de206fcb",
+    "combined": "bd5dc36dda291f1d8503c399a93b3a0aba75310178f39067dff78bcfbbac7e57"
+  },
+  "groups": {
+    "hose4": {
+      "outcome": "FAIL",
+      "gates": {
+        "K1": true,
+        "K2": false,
+        "K3": true
+      },
+      "reasons": [
+        "K2"
+      ]
+    },
+    "hnx3": {
+      "outcome": "FAIL",
+      "gates": {
+        "K1": false,
+        "K2": true,
+        "K3": true
+      },
+      "reasons": [
+        "K1"
+      ]
+    }
+  },
+  "primary": [
+    {
+      "group": "hose4",
+      "h": 2,
+      "eligible": 1464,
+      "emitted": 1464,
+      "scored": 1464,
+      "n": 1464,
+      "n_days": 366,
+      "coverage": 0.7739071038251366,
+      "below": 0.13319672131147542,
+      "above": 0.09289617486338798,
+      "width_pct": 6.7881718261161215,
+      "pinball": 0.01246131787301776,
+      "diff_mean": -0.0003096947243071869,
+      "diff_lo": -0.00040443113104787813,
+      "diff_hi": 4.403625682120247e-05
+    },
+    {
+      "group": "hose4",
+      "h": 5,
+      "eligible": 1392,
+      "emitted": 1392,
+      "scored": 1392,
+      "n": 1392,
+      "n_days": 348,
+      "coverage": 0.7607758620689655,
+      "below": 0.15014367816091953,
+      "above": 0.08908045977011494,
+      "width_pct": 10.557025547368486,
+      "pinball": 0.020815197783382422,
+      "diff_mean": -0.0006925774789663034,
+      "diff_lo": -0.0007729328260169644,
+      "diff_hi": -6.12061971736955e-05
+    },
+    {
+      "group": "hnx3",
+      "h": 2,
+      "eligible": 1045,
+      "emitted": 1045,
+      "scored": 1045,
+      "n": 1045,
+      "n_days": 358,
+      "coverage": 0.8535885167464115,
+      "below": 0.07942583732057416,
+      "above": 0.06698564593301436,
+      "width_pct": 8.257053156264869,
+      "pinball": 0.010303632679905443,
+      "diff_mean": -0.0005732967168770724,
+      "diff_lo": -0.0006480365687507466,
+      "diff_hi": -0.00011427729331594322
+    },
+    {
+      "group": "hnx3",
+      "h": 5,
+      "eligible": 938,
+      "emitted": 938,
+      "scored": 938,
+      "n": 938,
+      "n_days": 334,
+      "coverage": 0.8432835820895522,
+      "below": 0.07569296375266525,
+      "above": 0.08102345415778252,
+      "width_pct": 12.889361763259036,
+      "pinball": 0.01590557835064777,
+      "diff_mean": -0.0011077506044326279,
+      "diff_lo": -0.001483846945193197,
+      "diff_hi": -0.0006193302755211109
+    }
+  ],
+  "by_symbol": [
+    {
+      "group": "hose4",
+      "h": 2,
+      "symbol": "DGC",
+      "eligible": 366,
+      "emitted": 366,
+      "n": 366,
+      "n_days": 366,
+      "coverage": 0.7404371584699454,
+      "below": 0.13934426229508196,
+      "above": 0.12021857923497267,
+      "width_pct": 7.245915413219239,
+      "pinball": 0.014188594934324375
+    },
+    {
+      "group": "hose4",
+      "h": 2,
+      "symbol": "KDH",
+      "eligible": 366,
+      "emitted": 366,
+      "n": 366,
+      "n_days": 366,
+      "coverage": 0.8142076502732241,
+      "below": 0.1092896174863388,
+      "above": 0.07650273224043716,
+      "width_pct": 6.266863354310381,
+      "pinball": 0.0101707752096735
+    },
+    {
+      "group": "hose4",
+      "h": 2,
+      "symbol": "PNJ",
+      "eligible": 366,
+      "emitted": 366,
+      "n": 366,
+      "n_days": 366,
+      "coverage": 0.7295081967213115,
+      "below": 0.1885245901639344,
+      "above": 0.08196721311475409,
+      "width_pct": 8.043219597158496,
+      "pinball": 0.01690684551586455
+    },
+    {
+      "group": "hose4",
+      "h": 2,
+      "symbol": "REE",
+      "eligible": 366,
+      "emitted": 366,
+      "n": 366,
+      "n_days": 366,
+      "coverage": 0.8114754098360656,
+      "below": 0.09562841530054644,
+      "above": 0.09289617486338798,
+      "width_pct": 5.596688939776366,
+      "pinball": 0.008579055832208611
+    },
+    {
+      "group": "hose4",
+      "h": 5,
+      "symbol": "DGC",
+      "eligible": 348,
+      "emitted": 348,
+      "n": 348,
+      "n_days": 348,
+      "coverage": 0.7413793103448276,
+      "below": 0.13505747126436782,
+      "above": 0.1235632183908046,
+      "width_pct": 11.205415143394967,
+      "pinball": 0.023367572112962635
+    },
+    {
+      "group": "hose4",
+      "h": 5,
+      "symbol": "KDH",
+      "eligible": 348,
+      "emitted": 348,
+      "n": 348,
+      "n_days": 348,
+      "coverage": 0.7902298850574713,
+      "below": 0.14942528735632185,
+      "above": 0.0603448275862069,
+      "width_pct": 9.952915171876338,
+      "pinball": 0.01587943475012632
+    },
+    {
+      "group": "hose4",
+      "h": 5,
+      "symbol": "PNJ",
+      "eligible": 348,
+      "emitted": 348,
+      "n": 348,
+      "n_days": 348,
+      "coverage": 0.6839080459770115,
+      "below": 0.22701149425287356,
+      "above": 0.08908045977011494,
+      "width_pct": 12.125688591782326,
+      "pinball": 0.030840758676902016
+    },
+    {
+      "group": "hose4",
+      "h": 5,
+      "symbol": "REE",
+      "eligible": 348,
+      "emitted": 348,
+      "n": 348,
+      "n_days": 348,
+      "coverage": 0.8275862068965517,
+      "below": 0.08908045977011494,
+      "above": 0.08333333333333333,
+      "width_pct": 8.944083282420316,
+      "pinball": 0.013173025593538725
+    },
+    {
+      "group": "hnx3",
+      "h": 2,
+      "symbol": "IDC",
+      "eligible": 356,
+      "emitted": 356,
+      "n": 356,
+      "n_days": 356,
+      "coverage": 0.8342696629213483,
+      "below": 0.08426966292134831,
+      "above": 0.08146067415730338,
+      "width_pct": 7.360259816235999,
+      "pinball": 0.00941263289765424
+    },
+    {
+      "group": "hnx3",
+      "h": 2,
+      "symbol": "PVS",
+      "eligible": 345,
+      "emitted": 345,
+      "n": 345,
+      "n_days": 345,
+      "coverage": 0.8608695652173913,
+      "below": 0.07246376811594203,
+      "above": 0.06666666666666667,
+      "width_pct": 8.740479663258293,
+      "pinball": 0.011051060605929692
+    },
+    {
+      "group": "hnx3",
+      "h": 2,
+      "symbol": "SHS",
+      "eligible": 344,
+      "emitted": 344,
+      "n": 344,
+      "n_days": 344,
+      "coverage": 0.8662790697674418,
+      "below": 0.08139534883720931,
+      "above": 0.05232558139534884,
+      "width_pct": 8.700298168292617,
+      "pinball": 0.010476113168286439
+    },
+    {
+      "group": "hnx3",
+      "h": 5,
+      "symbol": "IDC",
+      "eligible": 331,
+      "emitted": 331,
+      "n": 331,
+      "n_days": 331,
+      "coverage": 0.8217522658610272,
+      "below": 0.07854984894259819,
+      "above": 0.09969788519637462,
+      "width_pct": 11.759759465158512,
+      "pinball": 0.01476223028972869
+    },
+    {
+      "group": "hnx3",
+      "h": 5,
+      "symbol": "PVS",
+      "eligible": 307,
+      "emitted": 307,
+      "n": 307,
+      "n_days": 307,
+      "coverage": 0.8534201954397395,
+      "below": 0.06840390879478828,
+      "above": 0.0781758957654723,
+      "width_pct": 13.480053737152526,
+      "pinball": 0.016570718163568414
+    },
+    {
+      "group": "hnx3",
+      "h": 5,
+      "symbol": "SHS",
+      "eligible": 300,
+      "emitted": 300,
+      "n": 300,
+      "n_days": 300,
+      "coverage": 0.8566666666666667,
+      "below": 0.08,
+      "above": 0.06333333333333334,
+      "width_pct": 13.531214845545609,
+      "pinball": 0.01648641263597303
+    }
+  ],
+  "excluded": [
+    {
+      "stage": "not_eligible",
+      "h": 2,
+      "symbol": "DGC",
+      "reason": "crosses_block_end",
+      "rows": 12
+    },
+    {
+      "stage": "not_eligible",
+      "h": 2,
+      "symbol": "IDC",
+      "reason": "crosses_block_end",
+      "rows": 12
+    },
+    {
+      "stage": "not_eligible",
+      "h": 2,
+      "symbol": "IDC",
+      "reason": "seam",
+      "rows": 10
+    },
+    {
+      "stage": "not_eligible",
+      "h": 2,
+      "symbol": "KDH",
+      "reason": "crosses_block_end",
+      "rows": 12
+    },
+    {
+      "stage": "not_eligible",
+      "h": 2,
+      "symbol": "PNJ",
+      "reason": "crosses_block_end",
+      "rows": 12
+    },
+    {
+      "stage": "not_eligible",
+      "h": 2,
+      "symbol": "PVS",
+      "reason": "crosses_block_end",
+      "rows": 12
+    },
+    {
+      "stage": "not_eligible",
+      "h": 2,
+      "symbol": "PVS",
+      "reason": "seam",
+      "rows": 21
+    },
+    {
+      "stage": "not_eligible",
+      "h": 2,
+      "symbol": "REE",
+      "reason": "crosses_block_end",
+      "rows": 12
+    },
+    {
+      "stage": "not_eligible",
+      "h": 2,
+      "symbol": "SHS",
+      "reason": "crosses_block_end",
+      "rows": 10
+    },
+    {
+      "stage": "not_eligible",
+      "h": 2,
+      "symbol": "SHS",
+      "reason": "seam",
+      "rows": 24
+    },
+    {
+      "stage": "not_eligible",
+      "h": 5,
+      "symbol": "DGC",
+      "reason": "crosses_block_end",
+      "rows": 30
+    },
+    {
+      "stage": "not_eligible",
+      "h": 5,
+      "symbol": "IDC",
+      "reason": "crosses_block_end",
+      "rows": 30
+    },
+    {
+      "stage": "not_eligible",
+      "h": 5,
+      "symbol": "IDC",
+      "reason": "seam",
+      "rows": 17
+    },
+    {
+      "stage": "not_eligible",
+      "h": 5,
+      "symbol": "KDH",
+      "reason": "crosses_block_end",
+      "rows": 30
+    },
+    {
+      "stage": "not_eligible",
+      "h": 5,
+      "symbol": "PNJ",
+      "reason": "crosses_block_end",
+      "rows": 30
+    },
+    {
+      "stage": "not_eligible",
+      "h": 5,
+      "symbol": "PVS",
+      "reason": "crosses_block_end",
+      "rows": 30
+    },
+    {
+      "stage": "not_eligible",
+      "h": 5,
+      "symbol": "PVS",
+      "reason": "seam",
+      "rows": 41
+    },
+    {
+      "stage": "not_eligible",
+      "h": 5,
+      "symbol": "REE",
+      "reason": "crosses_block_end",
+      "rows": 30
+    },
+    {
+      "stage": "not_eligible",
+      "h": 5,
+      "symbol": "SHS",
+      "reason": "crosses_block_end",
+      "rows": 22
+    },
+    {
+      "stage": "not_eligible",
+      "h": 5,
+      "symbol": "SHS",
+      "reason": "seam",
+      "rows": 56
+    }
+  ],
+  "blocks": [
+    {
+      "group": "hose4",
+      "h": 2,
+      "fold": "A",
+      "paired_days": 61,
+      "block_starts": 42
+    },
+    {
+      "group": "hose4",
+      "h": 2,
+      "fold": "B",
+      "paired_days": 61,
+      "block_starts": 42
+    },
+    {
+      "group": "hose4",
+      "h": 2,
+      "fold": "C",
+      "paired_days": 61,
+      "block_starts": 42
+    },
+    {
+      "group": "hose4",
+      "h": 2,
+      "fold": "D",
+      "paired_days": 61,
+      "block_starts": 42
+    },
+    {
+      "group": "hose4",
+      "h": 2,
+      "fold": "E",
+      "paired_days": 61,
+      "block_starts": 42
+    },
+    {
+      "group": "hose4",
+      "h": 2,
+      "fold": "Fb",
+      "paired_days": 61,
+      "block_starts": 42
+    },
+    {
+      "group": "hose4",
+      "h": 5,
+      "fold": "A",
+      "paired_days": 58,
+      "block_starts": 39
+    },
+    {
+      "group": "hose4",
+      "h": 5,
+      "fold": "B",
+      "paired_days": 58,
+      "block_starts": 39
+    },
+    {
+      "group": "hose4",
+      "h": 5,
+      "fold": "C",
+      "paired_days": 58,
+      "block_starts": 39
+    },
+    {
+      "group": "hose4",
+      "h": 5,
+      "fold": "D",
+      "paired_days": 58,
+      "block_starts": 39
+    },
+    {
+      "group": "hose4",
+      "h": 5,
+      "fold": "E",
+      "paired_days": 58,
+      "block_starts": 39
+    },
+    {
+      "group": "hose4",
+      "h": 5,
+      "fold": "Fb",
+      "paired_days": 58,
+      "block_starts": 39
+    },
+    {
+      "group": "hnx3",
+      "h": 2,
+      "fold": "A",
+      "paired_days": 59,
+      "block_starts": 21
+    },
+    {
+      "group": "hnx3",
+      "h": 2,
+      "fold": "B",
+      "paired_days": 61,
+      "block_starts": 42
+    },
+    {
+      "group": "hnx3",
+      "h": 2,
+      "fold": "C",
+      "paired_days": 61,
+      "block_starts": 42
+    },
+    {
+      "group": "hnx3",
+      "h": 2,
+      "fold": "D",
+      "paired_days": 61,
+      "block_starts": 42
+    },
+    {
+      "group": "hnx3",
+      "h": 2,
+      "fold": "E",
+      "paired_days": 55,
+      "block_starts": 27
+    },
+    {
+      "group": "hnx3",
+      "h": 2,
+      "fold": "Fb",
+      "paired_days": 61,
+      "block_starts": 42
+    },
+    {
+      "group": "hnx3",
+      "h": 5,
+      "fold": "A",
+      "paired_days": 53,
+      "block_starts": 15
+    },
+    {
+      "group": "hnx3",
+      "h": 5,
+      "fold": "B",
+      "paired_days": 58,
+      "block_starts": 39
+    },
+    {
+      "group": "hnx3",
+      "h": 5,
+      "fold": "C",
+      "paired_days": 58,
+      "block_starts": 39
+    },
+    {
+      "group": "hnx3",
+      "h": 5,
+      "fold": "D",
+      "paired_days": 58,
+      "block_starts": 39
+    },
+    {
+      "group": "hnx3",
+      "h": 5,
+      "fold": "E",
+      "paired_days": 49,
+      "block_starts": 24
+    },
+    {
+      "group": "hnx3",
+      "h": 5,
+      "fold": "Fb",
+      "paired_days": 58,
+      "block_starts": 39
+    }
+  ]
+}

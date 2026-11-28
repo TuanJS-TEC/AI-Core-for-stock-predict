@@ -24,6 +24,8 @@ data/prices/
 data/prices_ext/
 data/prices_2018/
 data/prices_tcbs/
+data/rangecast/*/staging/
+data/rangecast/*/shadow/prices/
 data/news/
 data/mmf/
 data/reference/

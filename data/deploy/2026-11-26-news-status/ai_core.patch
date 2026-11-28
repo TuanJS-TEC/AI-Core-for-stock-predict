@@ -1,0 +1,240 @@
+diff --git a/ai_core/fusion/stocksense.py b/ai_core/fusion/stocksense.py
+index de4fdab..8217fc8 100644
+--- a/ai_core/fusion/stocksense.py
++++ b/ai_core/fusion/stocksense.py
+@@ -22,10 +22,12 @@ Run: STOCKSENSE_DATABASE_URL=postgresql://... .venv/bin/python -m ai_core.fusion
+ import json
+ import os
+ from collections import defaultdict
+-from datetime import date, timedelta
++from datetime import date, datetime, timedelta
+ 
+ from ai_core.news import storage
+-from .live import VERSION
++from ai_core.models.volcast.trial_forecast import CLOSE_UTC
++from . import config as C
++from .live import NLP_MODEL, VERSION
+ from ai_core.models.rangecast.rangecast import VERSION as RANGE_VERSION
+ 
+ LABEL = {"LONG": "up", "AVOID": "down", "NO_TRADE": "hold"}
+@@ -99,14 +101,34 @@ def push(sq, pg, version: str = VERSION, since: str | None = None) -> int:
+ 
+ 
+ COVERAGE = 0.8      # the band is the central 80% (rangecast.Q)
++# Longest quiet spell of the news pipeline before its snapshots stop being trusted. In the 30 days to 2026-11-26 the gaps
++# between scored articles stayed under 23 h, apart from one 47 h outage.
++# ponytail: one global heartbeat, so a single failing source goes unnoticed; use per-source collector health if that matters
++NEWS_IDLE_H = 24
++
++
++def news_context(sq, r) -> tuple:
++    """(news_status, has_news, sentiment_24h, risk_flags) for one range row joined to its snapshot (has_news is NULL
++    without one). Only "ok" carries news: "unsupported" = no snapshot is built for the symbol (config.UNIVERSE);
++    "unavailable" = it is built but is missing, or the pipeline scored nothing in the NEWS_IDLE_H hours before the cutoff,
++    so "no news" would not be a finding."""
++    if r["has_news"] is None:
++        return ("unavailable" if r["symbol"] in C.UNIVERSE else "unsupported"), False, None, []
++    cutoff = datetime.combine(date.fromisoformat(r["base_date"]), CLOSE_UTC)
++    window = [(cutoff - d).strftime("%Y-%m-%dT%H:%M:%SZ") for d in (timedelta(hours=NEWS_IDLE_H), timedelta(0))]
++    if not sq.execute("SELECT 1 FROM article_company_result WHERE nlp_model_version = ? AND processed_at BETWEEN ? AND ? LIMIT 1",
++                      (NLP_MODEL, *window)).fetchone():
++        return "unavailable", False, None, []
++    return "ok", bool(r["has_news"]), r["sentiment_mean_24h"], json.loads(r["risk_flags"] or "[]")
+ 
+ 
+ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None) -> int:
+     """Insert the range_forecast rows of `version` (base_date >= `since`) that StockSenseVN does not have yet into
+     forecast_ranges (its migration 025); returns how many were inserted. Same rules as `push`: only analysis_enabled
+     symbols, a batch only when a row lands in it, stored rows are never changed. The news snapshot (has_news,
+-    sentiment_mean_24h, risk_flags) is the one fusion.live stored for the same symbol, session and horizon; without it
+-    the row says "no news". Nothing is written to `forecasts`: this model has no up/hold/down label."""
++    sentiment_mean_24h, risk_flags) is the one fusion.live stored for the same symbol, session and horizon;
++    news_status (see news_context, StockSenseVN migration 027) says whether it can be read at all. Nothing is written to
++    `forecasts`: this model has no up/hold/down label."""
+     by_date = defaultdict(list)
+     for r in sq.execute(
+             """SELECT r.symbol, r.base_date, r.h, r.lo_pct, r.hi_pct, r.risk_level, d.has_news, d.sentiment_mean_24h, d.risk_flags
+@@ -129,10 +151,10 @@ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None)
+                    RETURNING id""", (day, version)).fetchone()
+             added = sum(pg.execute(
+                 """INSERT INTO forecast_ranges (batch_id, symbol, horizon, low_pct, high_pct, coverage, risk_level,
+-                                                has_news, sentiment_24h, risk_flags)
+-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (batch_id, symbol, horizon) DO NOTHING""",
++                                                news_status, has_news, sentiment_24h, risk_flags)
++                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (batch_id, symbol, horizon) DO NOTHING""",
+                 (batch, r["symbol"], f"t{r['h']}", round(r["lo_pct"], 6), round(r["hi_pct"], 6), COVERAGE, r["risk_level"],
+-                 bool(r["has_news"]), r["sentiment_mean_24h"], json.loads(r["risk_flags"] or "[]"))).rowcount for r in rows)
++                 *news_context(sq, r))).rowcount for r in rows)
+             if added:
+                 pg.execute("UPDATE market_batches SET batch_completed_at = now() WHERE id = %s", (batch,))
+             inserted += added
+diff --git a/ai_core/fusion/stocksense_news.py b/ai_core/fusion/stocksense_news.py
+index ed8a735..d7635e6 100644
+--- a/ai_core/fusion/stocksense_news.py
++++ b/ai_core/fusion/stocksense_news.py
+@@ -11,6 +11,7 @@ import os
+ from datetime import timezone
+ 
+ from ai_core.news import storage
++from ai_core.news.entities import load_aliases
+ from ai_core.news.risk import risk_flags
+ from .stocksense import connect
+ 
+@@ -79,12 +80,28 @@ def push_news(sq, pg, model: str = MODEL) -> list[str]:
+     return sorted(changed)
+ 
+ 
++def tracked_symbols() -> set[str]:
++    """The symbols whose news is collected and linked: config/companies.csv."""
++    return {r["symbol"] for r in load_aliases()}
++
++
++def mark_tracked(pg, tracked: set[str]) -> int:
++    """symbols.news_tracked (StockSenseVN migration 027), so the web can tell "not followed" from "no news"; returns how
++    many rows changed."""
++    if not tracked:
++        raise ValueError("empty company list: every symbol would be marked as not followed")
++    symbols = sorted(tracked)
++    return pg.execute("UPDATE symbols SET news_tracked = (symbol = ANY(%s)) WHERE news_tracked IS DISTINCT FROM (symbol = ANY(%s))",
++                      (symbols, symbols)).rowcount
++
++
+ def main() -> None:
+     url = os.environ.get("STOCKSENSE_DATABASE_URL")
+     if not url:
+         print("stocksense news: STOCKSENSE_DATABASE_URL not set, skip")
+         return
+     with connect(url) as pg:
++        mark_tracked(pg, tracked_symbols())
+         changed = push_news(storage.connect(), pg)
+     print(f"stocksense news: {len(changed)} symbols changed: {changed}")
+ 
+diff --git a/tests/fusion/test_stocksense.py b/tests/fusion/test_stocksense.py
+index 0145db1..9148ee4 100644
+--- a/tests/fusion/test_stocksense.py
++++ b/tests/fusion/test_stocksense.py
+@@ -78,10 +78,11 @@ CREATE TABLE forecast_ranges (
+   coverage numeric(4, 3) NOT NULL CHECK (coverage > 0 AND coverage < 1),
+   risk_level text NOT NULL CHECK (risk_level IN ('low', 'normal', 'high')),
+   has_news boolean NOT NULL DEFAULT false, sentiment_24h real, risk_flags text[] NOT NULL DEFAULT '{}',
++  news_status text CHECK (news_status IN ('ok', 'unsupported', 'unavailable')),   -- migration 027
+   created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (batch_id, symbol, horizon));
+ ALTER TABLE market_summary ADD COLUMN vol_low integer NOT NULL DEFAULT 0, ADD COLUMN vol_normal integer NOT NULL DEFAULT 0,
+   ADD COLUMN vol_high integer NOT NULL DEFAULT 0;
+-INSERT INTO symbols VALUES ('FPT', true), ('BID', false), ('VNM', true);
++INSERT INTO symbols VALUES ('FPT', true), ('BID', false), ('VNM', true), ('KDH', true);
+ """
+ 
+ 
+@@ -231,8 +232,23 @@ def rng(**kw):
+     return r
+ 
+ 
+-def sq_ranges(ranges, decisions=()):
++def scored(sq, processed_at, model="baseline-tfidf-lr-v1"):
++    """One article result: the sign that the news pipeline was working at processed_at."""
++    sq.execute("INSERT OR IGNORE INTO document VALUES (?,?,?,?,?)", (f"d-{processed_at}", "cafef", f"https://x/{processed_at}", "news", processed_at))
++    sq.execute("""INSERT OR IGNORE INTO document_version (document_version_id, document_id, content_hash, title, original_text,
++                  normalized_text, published_at, version_first_seen_at, raw_object_key, is_representative)
++                  VALUES (?,?,?,?,?,?,?,?,?,?)""",
++               (f"v-{processed_at}", f"d-{processed_at}", f"h-{processed_at}", "t", "o", "n", processed_at, processed_at, "k", 1))
++    sq.execute("""INSERT INTO article_company_result (result_id, document_version_id, target_entity_id, symbol, relation,
++                  sentence_ids, passage_text, p_pos, p_neu, p_neg, uncertain, nlp_model_version, processed_at)
++                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
++               (f"r-{processed_at}-{model}", f"v-{processed_at}", "VCB", "VCB", "direct", "[]", "x", 0.1, 0.8, 0.1, 0, model, processed_at))
++
++
++def sq_ranges(ranges, decisions=(), processed=("2026-11-12T06:00:00Z",)):
+     c = sq_with(*decisions)
++    for at in processed:
++        scored(c, at)
+     for r in ranges:
+         c.execute(f"INSERT INTO range_forecast ({','.join(r)}) VALUES ({','.join('?' * len(r))})", list(r.values()))
+     return c
+@@ -250,9 +266,44 @@ def test_push_ranges_writes_batch_ranges_and_level_counts(pg):
+     assert one(pg, "SELECT count(*) FROM forecasts") == (0,)
+ 
+ 
+-def test_push_ranges_without_a_decision_row_has_no_news_context(pg):
++NEWS = "SELECT news_status, has_news, sentiment_24h, risk_flags FROM forecast_ranges"
++
++
++def test_push_ranges_marks_news_ok_when_the_snapshot_found_none(pg):
++    assert push_ranges(sq_ranges([rng()], [row(h=5, has_news=0)]), pg) == 1
++    assert one(pg, NEWS) == ("ok", False, None, [])
++
++
++def test_push_ranges_marks_news_ok_and_keeps_the_snapshot(pg):
++    assert push_ranges(sq_ranges([rng()], [row(h=5, has_news=1, sentiment_mean_24h=0.5)]), pg) == 1
++    assert one(pg, NEWS) == ("ok", True, 0.5, [])
++
++
++def test_push_ranges_marks_a_symbol_outside_the_snapshot_set_unsupported(pg):
++    assert push_ranges(sq_ranges([rng(symbol="KDH")]), pg) == 1
++    assert one(pg, NEWS) == ("unsupported", False, None, [])
++
++
++def test_push_ranges_marks_a_missing_snapshot_of_a_supported_symbol_unavailable(pg):
+     assert push_ranges(sq_ranges([rng()]), pg) == 1
+-    assert one(pg, "SELECT has_news, sentiment_24h, risk_flags FROM forecast_ranges") == (False, None, [])
++    assert one(pg, NEWS) == ("unavailable", False, None, [])
++
++
++@pytest.mark.parametrize("processed,status", [
++    ((), "unavailable"), (("2026-11-11T07:59:59Z",), "unavailable"), (("2026-11-11T08:00:00Z",), "ok"),
++    (("2026-11-12T08:00:00Z",), "ok"), (("2026-11-12T08:00:01Z",), "unavailable")],
++    ids=["never", "just_over_24h_before_cutoff", "24h_before_cutoff", "at_cutoff", "only_after_cutoff"])
++def test_push_ranges_does_not_trust_a_snapshot_when_the_news_pipeline_was_idle(pg, processed, status):
++    sq = sq_ranges([rng()], [row(h=5, has_news=1, sentiment_mean_24h=0.5, risk_flags='["sanction"]')], processed)
++    assert push_ranges(sq, pg) == 1
++    assert one(pg, NEWS) == ((status, True, 0.5, ["sanction"]) if status == "ok" else (status, False, None, []))
++
++
++def test_results_of_another_nlp_model_do_not_prove_the_pipeline_worked(pg):
++    sq = sq_ranges([rng()], [row(h=5, has_news=0)], processed=())
++    scored(sq, "2026-11-12T06:00:00Z", model="phobert-phobert-v1")
++    push_ranges(sq, pg)
++    assert one(pg, NEWS)[0] == "unavailable"
+ 
+ 
+ def test_push_ranges_is_idempotent_and_keeps_stored_numbers(pg):
+diff --git a/tests/fusion/test_stocksense_news.py b/tests/fusion/test_stocksense_news.py
+index 1a08557..b1210e0 100644
+--- a/tests/fusion/test_stocksense_news.py
++++ b/tests/fusion/test_stocksense_news.py
+@@ -2,12 +2,12 @@ import os
+ 
+ import pytest
+ 
+-from ai_core.fusion.stocksense_news import MODEL, push_news
++from ai_core.fusion.stocksense_news import MODEL, mark_tracked, push_news, tracked_symbols
+ from ai_core.news import storage
+ 
+ # DDL copied from StockSenseVN db/migrations/024_nlp_news.sql (+ a minimal symbols table).
+ DDL = """
+-CREATE TABLE symbols (symbol varchar(12) PRIMARY KEY);
++CREATE TABLE symbols (symbol varchar(12) PRIMARY KEY, news_tracked boolean);   -- migration 027
+ CREATE TABLE nlp_news (
+   symbol varchar(12) NOT NULL REFERENCES symbols(symbol) ON DELETE CASCADE,
+   document_id text NOT NULL,
+@@ -139,3 +139,20 @@ def test_new_symbol_gets_history(pg, sq):
+     pg.execute("INSERT INTO symbols VALUES ('NVL')")
+     assert push_news(sq, pg) == ["NVL"] and one(pg, "SELECT count(*) FROM nlp_news WHERE symbol = 'NVL'") == (1,)
+     assert push_news(sq, pg) == []
++
++
++def test_mark_tracked_tells_the_web_which_symbols_have_news_collected(pg):
++    assert mark_tracked(pg, {"FPT", "ZZZ"}) == 2
++    assert pg.execute("SELECT symbol, news_tracked FROM symbols ORDER BY 1").fetchall() == [("FPT", True), ("VNM", False)]
++    assert mark_tracked(pg, {"FPT"}) == 0                       # nothing changed, nothing rewritten
++    assert mark_tracked(pg, {"FPT", "VNM"}) == 1
++
++
++def test_tracked_symbols_are_those_of_the_company_list():
++    got = tracked_symbols()
++    assert {"FPT", "GVR", "SAB"} <= got and not {"KDH", "VJC"} & got
++
++
++def test_mark_tracked_refuses_an_empty_list(pg):
++    with pytest.raises(ValueError):
++        mark_tracked(pg, set())

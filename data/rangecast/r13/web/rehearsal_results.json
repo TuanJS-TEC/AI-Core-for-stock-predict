@@ -1,0 +1,92 @@
+[
+  {
+    "step": "A0 as live today",
+    "modelVersion": "rangecast-v1",
+    "dataDate": "2026-11-23",
+    "board_symbols": 30,
+    "with_forecast": 15,
+    "stale": 0,
+    "volatility_total": 15
+  },
+  {
+    "step": "A1 after enable SQL, before any price for the 8 new",
+    "modelVersion": "rangecast-v1",
+    "dataDate": "2026-11-23",
+    "board_symbols": 30,
+    "with_forecast": 15,
+    "stale": 0,
+    "volatility_total": 15
+  },
+  {
+    "step": "A2 after test price seed",
+    "modelVersion": "rangecast-v1",
+    "dataDate": "2026-11-23",
+    "board_symbols": 38,
+    "with_forecast": 15,
+    "stale": 0,
+    "volatility_total": 15
+  },
+  {
+    "step": "A3 push v2 for 2026-11-23 (inserted 62)",
+    "modelVersion": "rangecast-v2",
+    "dataDate": "2026-11-23",
+    "board_symbols": 38,
+    "with_forecast": 31,
+    "stale": 0,
+    "volatility_total": 31
+  },
+  {
+    "step": "A4 rollback: live v1 code pushes 2026-11-23 again (inserted 0)",
+    "modelVersion": "rangecast-v2",
+    "dataDate": "2026-11-23",
+    "board_symbols": 38,
+    "with_forecast": 31,
+    "stale": 0,
+    "volatility_total": 31
+  },
+  {
+    "step": "A5 next session: v1 pushes 2026-11-25 (synthetic rows, inserted 30)",
+    "modelVersion": "rangecast-v1",
+    "dataDate": "2026-11-25",
+    "board_symbols": 38,
+    "with_forecast": 15,
+    "stale": 0,
+    "volatility_total": 15
+  },
+  {
+    "step": "B1 v2 pushed first",
+    "modelVersion": "rangecast-v2",
+    "dataDate": "2026-11-23",
+    "board_symbols": 30,
+    "with_forecast": 15,
+    "stale": 0,
+    "volatility_total": 15
+  },
+  {
+    "step": "B2 rollback: live v1 pushes 2026-11-23 for the first time (inserted 30)",
+    "modelVersion": "rangecast-v1",
+    "dataDate": "2026-11-23",
+    "board_symbols": 30,
+    "with_forecast": 15,
+    "stale": 0,
+    "volatility_total": 15
+  },
+  {
+    "step": "C0 as live today",
+    "modelVersion": "rangecast-v1",
+    "dataDate": "2026-11-23",
+    "board_symbols": 30,
+    "with_forecast": 15,
+    "stale": 0,
+    "volatility_total": 15
+  },
+  {
+    "step": "C1 push v2 without FPT (inserted 28)",
+    "modelVersion": "rangecast-v2",
+    "dataDate": "2026-11-23",
+    "board_symbols": 30,
+    "with_forecast": 14,
+    "stale": 0,
+    "volatility_total": 14
+  }
+]

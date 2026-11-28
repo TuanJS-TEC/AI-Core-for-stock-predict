@@ -207,7 +207,7 @@ if grep -E ' (9p|virtiofs|nfs4?|cifs) ' /proc/mounts; then fail "có mount từ 
 if [ -e /home/administrator ]; then fail "thấy /home/administrator"; fi
 ```
 
-- [ ] **Step 5: [Chủ máy] Đối chiếu bộ đếm và listener.** `sudo nft list table inet ci_isolation` trước và sau mỗi stage: bộ đếm của đúng rule drop (`in`, `fwd`, IPv6) **tăng**; listener đối chứng **không nhận** kết nối hay gói nào từ máy ảo. Không tăng bộ đếm thì phép thử đó chưa chứng minh gì. Phép thử SSH ngược: một user thường trên máy thật không mở được SSH vào máy ảo và bộ đếm chain `out` tăng; Jenkins thì vào được.
+- [ ] **Step 5: [Chủ máy] Đối chiếu bộ đếm và listener.** `sudo nft list table inet ci_isolation` trước và sau mỗi stage: bộ đếm của đúng rule drop (`ci_in`, `ci_fwd`, IPv6) **tăng**; listener đối chứng **không nhận** kết nối hay gói nào từ máy ảo. Không tăng bộ đếm thì phép thử đó chưa chứng minh gì. Phép thử SSH ngược: một user thường trên máy thật không mở được SSH vào máy ảo và bộ đếm chain `ci_out` tăng; Jenkins thì vào được.
 - [ ] **Step 6:** Job `SUCCESS` trên `ci-agent`; lưu console log, hai lần liệt kê bộ đếm và log listener. **Chưa đạt thì không chạy build nào khác.**
 
 ---

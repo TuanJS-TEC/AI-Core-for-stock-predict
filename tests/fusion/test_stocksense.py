@@ -325,3 +325,29 @@ def test_push_ranges_since_and_other_versions(pg):
     sq = sq_ranges([rng(base_date="2026-11-01"), rng(base_date="2026-11-12"), rng(symbol="VNM", model_version="rangecast-v0")])
     assert push_ranges(sq, pg, since="2026-11-10") == 1
     assert all_rows(pg, "SELECT data_date::text FROM market_batches") == [("2026-11-12",)]
+
+
+def test_push_ranges_writes_the_state_it_is_given_and_defaults_to_experimental(pg):
+    assert push_ranges(sq_ranges([rng()]), pg, state="production") == 1
+    assert one(pg, "SELECT state FROM market_batches") == ("production",)
+    pg.execute("DELETE FROM market_batches")
+    assert push_ranges(sq_ranges([rng()]), pg) == 1
+    assert one(pg, "SELECT state FROM market_batches") == ("experimental",)
+
+
+def test_push_ranges_refuses_a_state_the_web_does_not_know(pg):
+    with pytest.raises(ValueError):
+        push_ranges(sq_ranges([rng()]), pg, state="prod")
+    assert one(pg, "SELECT count(*) FROM market_batches") == (0,)
+
+
+def test_a_failing_guard_never_stops_the_push_and_falls_back_to_experimental(monkeypatch, capsys):
+    from ai_core.fusion import range_guard, stocksense
+
+    def broken(*a, **k):
+        raise FileNotFoundError("prices")
+    monkeypatch.setattr(range_guard, "guard", broken)
+    assert stocksense.batch_state(object()) == "experimental"
+    assert "guard failed" in capsys.readouterr().out
+    monkeypatch.setattr(range_guard, "guard", lambda pg, version: "production")
+    assert stocksense.batch_state(object()) == "production"

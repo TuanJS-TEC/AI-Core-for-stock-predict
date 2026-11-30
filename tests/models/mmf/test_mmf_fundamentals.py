@@ -1,6 +1,8 @@
 import numpy as np, pandas as pd, pytest
 from ai_core.models.mmf import fundamentals as F
 
+pytestmark = pytest.mark.needs_data("data/news/bctc.parquet")
+
 def row(df, s, y): return df[(df.symbol == s) & (df.year == y)].iloc[0]
 
 def test_real_values_nonbank_and_bank():

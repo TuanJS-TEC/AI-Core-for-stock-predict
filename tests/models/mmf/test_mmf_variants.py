@@ -11,6 +11,8 @@ from ai_core.models.mmf.context import CTX_FEATS
 from ai_core.models.mmf.text import TEXT_FEATS
 from ai_core.models.mmf.windows import Scalers, make_samples
 
+pytestmark = pytest.mark.needs_data("data/prices", "data/news/bctc.parquet")
+
 H = 5
 FOLD = {f.name: f for f in folds_from_config()}["C"]
 

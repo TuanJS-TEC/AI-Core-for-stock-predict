@@ -53,6 +53,7 @@ def test_label_nan_without_vol_or_future():
         assert g[f"y{h}"].iloc[WARM:-(h + 1)].notna().all()
 
 
+@pytest.mark.needs_data("data/prices", "data/news/bctc.parquet")
 @pytest.mark.parametrize("h", [2, 5])
 def test_build_frame_real_data(h):
     df = build_frame(h)
@@ -99,6 +100,7 @@ def test_go_rule():
     assert not go([row(0.01, 0.02), row(0.02, 0.03), row(0.01)], 0.001)         # beats rand in only 1/3
 
 
+@pytest.mark.needs_data("data/news/bctc.parquet")
 def test_purged_split_no_leakage():
     p = _prices()
     tr, va, _, te = _fold_c(p)
@@ -114,11 +116,13 @@ def test_purged_split_no_leakage():
     assert abs(a["val_net"] - b["val_net"]) < 1e-12
 
 
+@pytest.mark.needs_data("data/news/bctc.parquet")
 def test_select_on_val_none_below_50_trades():
     tr, va, _, _ = _fold_c(_prices())
     assert select_on_val(tr, va.head(49), 2)["kind"] is None
 
 
+@pytest.mark.needs_data("data/news/bctc.parquet")
 def test_run_fold_keys():
     tr, va, trva, te = _fold_c(_prices())
     r = run_fold(tr, va, trva, te, 2, np.random.default_rng(0))
@@ -141,6 +145,7 @@ def test_boot_ci_without_trades_is_nan():
     assert np.isnan(lo) and np.isnan(hi)
 
 
+@pytest.mark.needs_data("data/news/bctc.parquet", "data/reference/pooled_embed_k0.43_final_table.csv")
 def test_main_appends_decision(tmp_path):
     p, report = _prices(start="2022-01-03"), tmp_path / "r.md"   # planted mean reversion in every fold: GO expected
     report.write_text("pre-registered\n")

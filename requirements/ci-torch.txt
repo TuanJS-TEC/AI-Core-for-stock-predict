@@ -1,0 +1,3 @@
+# CI only (Jenkinsfile). Installed on its own, from the CPU wheel index:
+#   pip install --index-url https://download.pytorch.org/whl/cpu -r requirements/ci-torch.txt
+torch==2.14.1+cpu

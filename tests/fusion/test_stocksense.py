@@ -351,3 +351,10 @@ def test_a_failing_guard_never_stops_the_push_and_falls_back_to_experimental(mon
     assert "guard failed" in capsys.readouterr().out
     monkeypatch.setattr(range_guard, "guard", lambda pg, version: "production")
     assert stocksense.batch_state(object()) == "production"
+
+
+def test_a_mistyped_requested_state_does_not_stop_the_push(monkeypatch, capsys):
+    from ai_core.fusion import stocksense
+    monkeypatch.setenv("RANGECAST_STATE", "prod")
+    assert stocksense.batch_state(object()) == "experimental"
+    assert "guard failed" in capsys.readouterr().out

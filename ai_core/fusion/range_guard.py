@@ -33,7 +33,7 @@ JOB_KEY = "rangecast.guard"
 def requested_state() -> str:
     value = os.environ.get("RANGECAST_STATE") or "experimental"
     if value not in STATES:
-        raise SystemExit(f"range_guard: RANGECAST_STATE={value!r}, expected one of {STATES}")
+        raise ValueError(f"range_guard: RANGECAST_STATE={value!r}, expected one of {STATES}")
     return value
 
 

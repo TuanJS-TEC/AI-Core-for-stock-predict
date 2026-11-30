@@ -113,7 +113,7 @@ def test_requested_state_defaults_to_experimental(value, monkeypatch):
 
 def test_an_unknown_requested_state_is_refused(monkeypatch):
     monkeypatch.setenv("RANGECAST_STATE", "prod")
-    with pytest.raises(SystemExit):
+    with pytest.raises(ValueError):                      # not SystemExit: the push catches it and stays experimental
         G.requested_state()
 
 

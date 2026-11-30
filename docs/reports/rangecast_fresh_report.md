@@ -50,3 +50,33 @@ bootstrap hẹp hơn.
   3. chủ dự án duyệt đổi trạng thái trên live.
 
 R15 không được chạy lại.
+
+## Mục 8, bước 1: tương ứng bundle – quy trình (2026-11-30, chỉ đọc)
+
+Chủ dự án duyệt làm bước này sau PASS. Không ghi file bundle, không ghi SQLite hay database web; kết quả và script ở
+`data/rangecast/r15/correspondence/` (`rows.py`, `check.json`, `check.log`, `web_forecast_ranges.json`).
+
+| Kiểm | So | Kết quả |
+|---|---|---|
+| a | SHA-256 `data/rangecast/rangecast.joblib` (live) với bundle ứng viên R13 | trùng: `90918322…8ed7e` |
+| b | `train_bundle` của code khóa R15 trên snapshot R13 `b5bbfdba` (trong bộ nhớ) với bundle live | version, symbols, cutoff, min_contributors trùng; hệ số, hệ số chặn, z: sai khác **0,0** ở h = 2 và 5 |
+| c | `predict_rows` code live với code R15, cùng bundle live, snapshot R13, phiên 2026-11-23 | 62/62 khóa, sai khác **0,0**, mức rủi ro trùng |
+| c | code R15 với hàng ứng viên đã ghi ngày 2026-11-25 (`candidate/predict.db`, phiên 2026-11-23) | 62/62, sai khác **0,0** |
+| d | code R15 trên giá live với hàng live đã ghi (`nlp.db`), phiên 2026-11-30 | 62/62, sai khác **0,0** |
+| d | như trên, phiên 2026-11-27 | 62/62; sai khác tối đa 0,00296 (FPT), các mã khác ≤ 0,00016; VIC h = 5 mức rủi ro low → normal. **Nguyên nhân là dữ liệu, không phải code** (dưới đây) |
+| e | `forecast_ranges` của web (2 batch v2, 23 mã × 2 h × 2 phiên = 92 hàng) với `nlp.db` | 92/92 có nguồn; sai khác tối đa 5e−7 (web lưu 6 chữ số); mức rủi ro trùng |
+
+**Phiên 2026-11-27.** Nguồn giá đổi chuẩn điều chỉnh của FPT trong chiều 27/11. Kho giá riêng của shadow nhận lúc 16:20 ngày
+27/11 (`shadow/sync.log`); kho giá live chỉ nhận lúc 15:20 ngày 30/11 (`logs/sync.log`: "[FPT] chuẩn điều chỉnh đổi, tải lại
+toàn bộ lịch sử"). Hàng live phiên 27/11 (ghi 2026-11-28 07:42 +07) vì vậy tính trên lịch sử FPT cũ; FPT lệch trực tiếp, các
+mã khác lệch qua `*_mkt`. Kiểm chéo: hàng shadow phiên 27/11 (ghi 2026-11-27 16:21, đã có chuẩn mới) trùng **0,0** với code R15
+trên giá live hiện tại. Không có sai khác nào còn lại khi cùng dữ liệu.
+
+**Kết luận bước 1: đạt.** Bundle live là đúng quy trình v2 fit trên snapshot R13; code predict live và code R15 cho cùng dải;
+web hiển thị đúng hàng model ghi.
+
+Ghi nhận ngoài phạm vi (không đổi kết luận): đổi chuẩn điều chỉnh có thể đến kho giá live trễ vài phiên so với nguồn, và trong
+thời gian đó dải của mã bị ảnh hưởng (và một chút của mọi mã qua `*_mkt`) tính trên lịch sử cũ. Lưới giám sát ở bước 2 đo độ
+phủ, không bắt lỗi này; nếu cần, đó là việc riêng của đồng bộ giá.
+
+Bước 2 (lưới giám sát/thu hồi) và bước 3 (đổi trạng thái live) chưa làm; trạng thái live vẫn `experimental`.

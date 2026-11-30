@@ -1,6 +1,6 @@
 # R15: luật ghi trước, chấm quy trình rangecast-v2 trên mã HOSE chưa ai dùng
 
-Soạn: 2026-11-30. **Bản 2. Trạng thái: CHƯA KÝ.** Chủ dự án đã duyệt hướng kiểm định (2026-11-30), chưa ký bản nào, và
+Soạn: 2026-11-30. **Bản 2. Trạng thái: ĐÃ KÝ lúc 2026-11-30 16:55 (+07), trước lượt chấm.** Chủ dự án đã duyệt hướng kiểm định (2026-11-30), chưa ký bản nào, và
 **chưa cho phép đổi trạng thái live**.
 
 Đã làm trước khi ký, đều không tính số đo mô hình: tra sàn niêm yết; đồng bộ giá vào thư mục riêng; kiểm giá theo E2–E4
@@ -229,6 +229,7 @@ phần hay bản gỡ lỗi.
 Ghi nhận: 15:52 (+07) ngày 2026-11-30 chủ dự án nhắn "Tôi kí" khi bản 1 còn chỗ trống; sau đó chủ dự án xác nhận đó là duyệt
 hướng kiểm định, không phải chữ ký, và yêu cầu 8 điểm đã đưa vào bản 2.
 
-- Câu ký (nguyên văn):
-- Giờ ký:
-- SHA-256 của bản được ký (trước khi ghi mục chữ ký này):
+- Câu ký (nguyên văn): "Tôi ký R15 bản 2, SHA a015852672f88675360ad131ecb739315636058753fdd55c74090fc79e0bc289"
+- Giờ ký: 2026-11-30 16:55 (+07), theo giờ máy khi nhận tin nhắn trong phiên làm việc.
+- SHA-256 của bản được ký (trước khi ghi mục chữ ký này): `a015852672f88675360ad131ecb739315636058753fdd55c74090fc79e0bc289`
+  (commit `3164559`), đã đối chiếu với file trước khi ghi. Sau đó chỉ sửa dòng trạng thái và mục chữ ký này.

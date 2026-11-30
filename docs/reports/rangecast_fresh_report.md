@@ -79,4 +79,35 @@ Ghi nhận ngoài phạm vi (không đổi kết luận): đổi chuẩn điều
 thời gian đó dải của mã bị ảnh hưởng (và một chút của mọi mã qua `*_mkt`) tính trên lịch sử cũ. Lưới giám sát ở bước 2 đo độ
 phủ, không bắt lỗi này; nếu cần, đó là việc riêng của đồng bộ giá.
 
-Bước 2 (lưới giám sát/thu hồi) và bước 3 (đổi trạng thái live) chưa làm; trạng thái live vẫn `experimental`.
+## Mục 8, bước 2: lưới giám sát và thu hồi (2026-11-30)
+
+Code: worktree `AI_Core-guard`, nhánh `range-guard` (commit `cd7729c`, `96d7111`), **chưa đưa vào AI_Core live**.
+- `ai_core/fusion/range_guard.py`: độ phủ thực tế của dải đã phát trên web (`forecast_ranges` của phiên bản mô hình) theo T+2 và
+  T+5, trên 20 phiên gốc gần nhất có nhãn, nhãn từ kho giá live (biên tính là trong, như `rangecast._score`). Từ 5 phiên trở lên
+  mà độ phủ ngoài [0,70; 0,90] trong khi trạng thái yêu cầu là `production`: ghi khóa `data/rangecast/guard_latch.json`, mọi
+  admin đang hoạt động nhận một cảnh báo trong app (kiểu `job_failed`, `payload.job_key = rangecast.guard`, kèm email/Telegram
+  nếu kênh đã xác minh), batch mới đẩy `experimental`. Khóa giữ `experimental` cho tới khi chủ dự án chạy
+  `range_guard clear --by --reason` (bản ghi giữ lại). `range_guard status` in độ phủ hiện tại, không ghi gì.
+- `stocksense.py`: `push_ranges(..., state=)` (chỉ `experimental` | `production`); trạng thái chỉ đặt khi batch được tạo.
+  `batch_state` gọi lưới; lưới lỗi (kể cả `RANGECAST_STATE` gõ sai) thì đẩy `experimental`, không bao giờ chặn việc đẩy.
+- `jobs/live_update.sh`: đọc `RANGECAST_STATE` từ `.env` như `STOCKSENSE_DATABASE_URL`; chưa đặt = `experimental`.
+- Test: `tests/fusion/test_range_guard.py` (19, gồm một test Postgres) và 4 test mới trong `test_stocksense.py`; bộ chính 375 qua
+  (1 lỗi có sẵn của worktree: thiếu `data/prices/FPT_stock.parquet`), Postgres trên schema tạm của `stocksense_staging`.
+- Đường lùi web `FORECAST_MODEL_VERSION` lọc theo `model_version`, không theo `state`: vẫn dùng được (`apps/api/src/market/repository.js`).
+
+**Diễn tập** (`data/rangecast/r15/guard_rehearsal/rehearse.py`, `result.json`): schema tạm `guard_rehearsal` trong
+`stocksense_staging`, chép 8 bảng từ `public`, xóa khi xong; kho giá live và SQLite live chỉ đọc.
+
+| Kịch bản | Kết quả |
+|---|---|
+| 1. Dải v1 thật đã phát 12–27/11, yêu cầu `production` | độ phủ T+2 0,717 (8 phiên), **T+5 0,640 (5 phiên)** → kích hoạt; khóa ghi; 1 cảnh báo cho 1 admin (staging không có kênh đã xác minh nên 0 dòng outbox); batch 27/11 tạo lại là `experimental` |
+| 2. Đã khóa, v2 chưa có phiên nào có nhãn | `experimental`, không cảnh báo thêm |
+| 3. Gỡ khóa (`clear`, có bản ghi) | batch mới `production` |
+| 4. `RANGECAST_STATE=prod` (gõ sai) | đẩy vẫn chạy, `experimental`, log ghi lý do |
+| Dọn | schema đã xóa; số dòng 8 bảng của `public` trước và sau bằng nhau |
+
+Kịch bản 1 là dữ liệu thật: với lưới này, v1 đã bị hạ ở T+5 sau 5 phiên có nhãn.
+
+**Kết luận bước 2: đạt trên bản sao.** Chưa làm: đưa code vào AI_Core live và đặt `RANGECAST_STATE=production` (bước 3, chủ
+dự án duyệt). Với v2, phiên có nhãn đầu tiên là gốc 27/11 (T+2 có nhãn sau phiên 01/12); lưới bắt đầu kiểm khi đủ 5 phiên.
+Trạng thái live vẫn `experimental`.

@@ -37,5 +37,6 @@ if [ "$weekday" = 1 ] && [ "$hm" -ge 1500 ] && [ "$hm" -le 1600 ]; then
     dry predict || .venv/bin/python -m ai_core.models.volcast.volcast predict || echo "volcast predict failed, continuing"
     dry rangecast || .venv/bin/python -m ai_core.models.rangecast.rangecast predict || echo "rangecast predict failed, continuing"
     dry live || .venv/bin/python -m ai_core.fusion.live || echo "decision write failed, continuing"
+    dry news-snapshot || .venv/bin/python -m ai_core.fusion.news_snapshot || echo "news snapshot failed, continuing"
     dry forecast-push || .venv/bin/python -m ai_core.fusion.stocksense || echo "stocksense push failed, continuing"
 fi

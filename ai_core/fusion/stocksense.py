@@ -1,4 +1,4 @@
-"""Live board (SQLite fusion_decision) -> StockSenseVN PostgreSQL (market_batches, forecasts, market_summary).
+"""AI_Core results in SQLite -> StockSenseVN PostgreSQL (market_batches, forecast_ranges, market_summary).
 
 StockSenseVN (sibling repo ../StockSenseVN) expects a Python "model worker" that only talks to it through its database
 (its SDD, decisions D2/D3); its API shows the batch with the newest data_date. This module is that worker's write step.
@@ -17,7 +17,8 @@ StockSenseVN (sibling repo ../StockSenseVN) expects a Python "model worker" that
   shows that symbol's newest forecast of the last 7 days with a stale tag (SDD AC-06/28).
 - The cron pushes only the last SINCE_DAYS dates, so batches an admin deleted are not recreated and a symbol enabled
   later is not back-filled into old batches.
-Run: STOCKSENSE_DATABASE_URL=postgresql://... .venv/bin/python -m ai_core.fusion.stocksense (after ai_core.fusion.live).
+The cron calls only push_ranges, whose news comes from ai_core.fusion.news_snapshot; `push` (fusion_decision) is not called.
+Run: STOCKSENSE_DATABASE_URL=postgresql://... .venv/bin/python -m ai_core.fusion.stocksense (after ai_core.fusion.news_snapshot).
 """
 import json
 import os
@@ -25,9 +26,9 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 
 from ai_core.news import storage
-from ai_core.models.volcast.trial_forecast import CLOSE_UTC
+from ai_core.trading import CLOSE_UTC
 from . import config as C
-from .live import NLP_MODEL, VERSION
+from .news_snapshot import NLP_MODEL, VERSION as NEWS_VERSION
 from ai_core.models.rangecast.rangecast import VERSION as RANGE_VERSION
 
 LABEL = {"LONG": "up", "AVOID": "down", "NO_TRADE": "hold"}
@@ -47,7 +48,7 @@ def to_forecast(row) -> dict | None:
             "confidence": "mid" if label == "hold" and row["call"] == "weak" else "low"}
 
 
-def push(sq, pg, version: str = VERSION, since: str | None = None) -> int:
+def push(sq, pg, version: str = C.DECISION_VERSION, since: str | None = None) -> int:
     """Insert the forecasts of `version` (base_date >= `since`, all dates if None) that StockSenseVN does not have yet;
     returns how many rows were inserted. Stored rows whose numbers no longer match fusion_decision are kept and counted."""
     by_date = defaultdict(list)
@@ -126,15 +127,15 @@ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None) 
     """Insert the range_forecast rows of `version` (base_date >= `since`) that StockSenseVN does not have yet into
     forecast_ranges (its migration 025); returns how many were inserted. Same rules as `push`: only analysis_enabled
     symbols, a batch only when a row lands in it, stored rows are never changed. The news snapshot (has_news,
-    sentiment_mean_24h, risk_flags) is the one fusion.live stored for the same symbol, session and horizon;
+    sentiment_mean_24h, risk_flags) is the one ai_core.fusion.news_snapshot stored for the same symbol and session;
     news_status (see news_context, StockSenseVN migration 027) says whether it can be read at all. Nothing is written to
     `forecasts`: this model has no up/hold/down label."""
     by_date = defaultdict(list)
     for r in sq.execute(
             """SELECT r.symbol, r.base_date, r.h, r.lo_pct, r.hi_pct, r.risk_level, d.has_news, d.sentiment_mean_24h, d.risk_flags
-               FROM range_forecast r LEFT JOIN fusion_decision d
-                 ON d.symbol = r.symbol AND d.base_date = r.base_date AND d.h = r.h AND d.version = ?
-               WHERE r.model_version = ? AND (? IS NULL OR r.base_date >= ?)""", (VERSION, version, since, since)):
+               FROM range_forecast r LEFT JOIN news_snapshot d
+                 ON d.symbol = r.symbol AND d.base_date = r.base_date AND d.version = ?
+               WHERE r.model_version = ? AND (? IS NULL OR r.base_date >= ?)""", (NEWS_VERSION, version, since, since)):
         by_date[r["base_date"]].append(r)
     inserted = 0
     for day, rows in sorted(by_date.items()):

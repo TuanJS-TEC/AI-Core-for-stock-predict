@@ -13,7 +13,7 @@ jobs/            cron entry points (thin); tests/ mirrors the packages
 
 **Read `docs/runtime.md` first**: what runs live (cron -> model -> SQLite -> PostgreSQL -> StockSenseVN), the three outputs
 the web depends on, the news data contract, and the 2026-11-29 decision to retire volcast, the direction model and the
-Streamlit board (not switched off yet: the web's news snapshot still comes from `fusion_decision`).
+Streamlit board (not switched off yet: PR 3; the web's news snapshot now comes from `fusion.news_snapshot`).
 
 Dependencies are one-way and enforced by `tests/test_architecture.py`: `prices` and `news` never import each other; `models` import them; `fusion` sits on top. `ai_core/__init__.py`, `prices/__init__.py` and `fusion/__init__.py` stay empty (the Finhay and cross-check crons must not drag in torch).
 
@@ -29,12 +29,12 @@ All code asks `ai_core/paths.py` for these locations; run everything from the re
 
 Price sync (`jobs/sync_prices.py`, cron 15:20) runs on `.venv` (vnstock 4.x, source kbs, no key or OTP needed). `sync.py` also works on `~/.venv_6x` (vnstock 6.0.0, source tcbs, needs `vnstock auth tcbs` and an unlocked keyring); the cross-check cron uses that one. vnstock 6 and 4 cannot share a venv. The vendor disabled all pre-6.0.0 builds on 2026-11-11 (rc4 stopped working then); 4.0.9 still worked that day but may be cut off, in which case move the sync back to `.venv_6x` or put the tcbs key in env/.env.
 
-Tests (two venvs, run from the repo root; expected on `.venv` 324 passed + 38 skipped (362 passed with Postgres), on
+Tests (two venvs, run from the repo root; expected on `.venv` 331 passed + 37 skipped (368 passed with Postgres), on
 `.venv_mmf` 280 passed + 1 skipped; the Postgres tests (the StockSenseVN bridge and the data contract of
 `docs/runtime.md`) run when `STOCKSENSE_TEST_DATABASE_URL` points at a database they may create a schema in):
 ```
-.venv/bin/python -m pytest -q tests/prices tests/news tests/models/volcast tests/models/rangecast tests/fusion/test_board.py tests/fusion/test_stocksense.py tests/fusion/test_stocksense_news.py tests/fusion/test_news_contract.py tests/test_architecture.py tests/test_live_schedule.py tests/test_paths.py
-.venv_mmf/bin/python -m pytest -q tests --ignore=tests/prices --ignore=tests/news --ignore=tests/models/volcast --ignore=tests/models/rangecast --ignore=tests/fusion/test_board.py --ignore=tests/fusion/test_stocksense.py --ignore=tests/fusion/test_stocksense_news.py --ignore=tests/fusion/test_news_contract.py --ignore=tests/test_architecture.py --ignore=tests/test_live_schedule.py --ignore=tests/test_paths.py
+.venv/bin/python -m pytest -q tests/prices tests/news tests/models/volcast tests/models/rangecast tests/fusion/test_board.py tests/fusion/test_stocksense.py tests/fusion/test_stocksense_news.py tests/fusion/test_news_contract.py tests/fusion/test_news_snapshot.py tests/test_architecture.py tests/test_live_schedule.py tests/test_paths.py
+.venv_mmf/bin/python -m pytest -q tests --ignore=tests/prices --ignore=tests/news --ignore=tests/models/volcast --ignore=tests/models/rangecast --ignore=tests/fusion/test_board.py --ignore=tests/fusion/test_stocksense.py --ignore=tests/fusion/test_stocksense_news.py --ignore=tests/fusion/test_news_contract.py --ignore=tests/fusion/test_news_snapshot.py --ignore=tests/test_architecture.py --ignore=tests/test_live_schedule.py --ignore=tests/test_paths.py
 ```
 The mmf holdout (`ai_core.models.mmf.holdout`) is single-use: see `docs/mmf_thu_nghiem.md`. Never edit `docs/reports/mmf_lock.json`.
 Corporate-event calendar (VCI, via vnstock 4 in `.venv`): `python -m ai_core.prices.events` writes `data/prices/events/<day>.parquet`; meant as a weekday 15:50 cron (not installed yet) so forward checks have point-in-time events. R9 (HAR + events for the mag label): `docs/reports/mmf_har_ev_report.md`, run once on 2026-11-12, do not rerun variants.
@@ -56,8 +56,8 @@ loader `ai_core/models/mmf/fund_quarter.py`. R12 (quarterly instead of annual fu
 `data/mmf/exp/r12/r12.md`) was run once on 2026-11-14: no proven gain, do not rerun variants.
 
 StockSenseVN (web app, sibling repo `../StockSenseVN`, Node 22 + PostgreSQL) shows our forecasts: `jobs/live_update.sh` runs
-`python -m ai_core.fusion.stocksense` after `ai_core.fusion.live`, pushing `range_forecast` (rangecast-v2 since 2026-11-28, with the news snapshot
-of `fusion_decision`) into its `market_batches`/`forecast_ranges`/`market_summary` (its migration 025). Since 2026-11-13 the web
+`python -m ai_core.fusion.stocksense` after `ai_core.fusion.news_snapshot`, pushing `range_forecast` (rangecast-v2 since 2026-11-28, with the rows of
+`news_snapshot`) into its `market_batches`/`forecast_ranges`/`market_summary` (its migration 025). Since 2026-11-13 the web
 shows the volatility level and price range instead of up/hold/down; `fusion_decision` (decision-v1-trend) is no longer pushed
 (`stocksense.push` is kept, unused). The connection string is `STOCKSENSE_DATABASE_URL` in the git-ignored `.env`
 at the repo root; unset means skip.

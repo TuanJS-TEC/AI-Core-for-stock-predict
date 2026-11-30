@@ -12,9 +12,10 @@ live_update  */2 phút
                           TF-IDF baseline.joblib      ─> article_company_result
   15:00–16:00, T2–T6
     rangecast predict  ─> rangecast.joblib (v2)       ─> range_forecast       ┐
-    fusion.live        ─> snapshot tin (TF-IDF, regex) ─> fusion_decision     ┴──> forecast_ranges,          ─> dự báo T+2/T+5
+    fusion.news_snapshot ─> tin đi kèm (TF-IDF, regex) ─> news_snapshot       ┴──> forecast_ranges,          ─> dự báo T+2/T+5
     fusion.stocksense                                                             market_batches,
                                                                                   market_summary
+    volcast, fusion.live (còn chạy đến PR 3) ───────> vol_forecast, fusion_decision   (web không đọc)
 ```
 
 `jobs/live_update.sh` chỉ chạy trong thư mục chính của repo, qua cài đặt editable: **sửa code ở đó là sửa live** ở lần
@@ -26,7 +27,7 @@ cron kế tiếp. Làm việc trên worktree riêng.
 |---|---|---|---|
 | Khoảng giá 80% và mức biến động T+2/T+5 | `ai_core.models.rangecast.rangecast predict`, bundle `data/rangecast/rangecast.joblib` | `forecast_ranges`: `low_pct`, `high_pct`, `coverage`, `risk_level` | `forecastOf`: `range`, `riskLevel` |
 | Nhãn từng bài tin | `news.cli process` với `data/news/models/phobert-v1`, đẩy bởi `ai_core.fusion.stocksense_news` | `nlp_news`: `p_pos`, `p_neu`, `p_neg`, `uncertain`, `risk_flags`, `passage` | `nlpNews`, `nlpNewsTimes` |
-| Tin đi kèm dự báo | `news.cli process` với `data/news/models/baseline.joblib`, rồi `ai_core.fusion.live`, rồi `push_ranges` | `forecast_ranges`: `news_status`, `has_news`, `sentiment_24h`, `risk_flags` | `forecastOf`: `news` |
+| Tin đi kèm dự báo | `news.cli process` với `data/news/models/baseline.joblib`, rồi `ai_core.fusion.news_snapshot`, rồi `push_ranges` | `forecast_ranges`: `news_status`, `has_news`, `sentiment_24h`, `risk_flags` | `forecastOf`: `news` |
 
 `stocksense_news` còn đặt `symbols.news_tracked` theo `config/companies.csv`. API được ghim phiên bản bằng
 `FORECAST_MODEL_VERSION=rangecast-v2`, đặt trên lệnh khởi động. `STOCKSENSE_DATABASE_URL` nằm trong `.env`; không đặt thì
@@ -43,9 +44,9 @@ Mốc cắt là 15:00 giờ Việt Nam (08:00 UTC) của phiên `base_date`. Bà
 - `sentiment_24h`: trung bình `p_pos - p_neg` của các bài đó trong 24 giờ, bỏ bài `uncertain`. Không có thì `NULL`,
   không phải 0.
 - `risk_flags`: hợp các cờ regex của mọi bài trong cửa sổ 72 giờ, xếp theo tên.
-- Snapshot phải đúng cùng mã, phiên, kỳ hạn và version `decision-v1-trend`.
-- Phiên có `decision = DATA_INVALID` (lỗi dữ liệu giá) **vẫn** đẩy tin.
-- Dòng đã đẩy không bao giờ sửa: tin của lần đẩy đầu tiên được giữ.
+- Snapshot phải đúng cùng mã, phiên và version `news-snapshot-v1`; T+2 và T+5 dùng chung một dòng.
+- Snapshot không phụ thuộc dữ liệu giá có lỗi hay không: mã có vết gãy giá **vẫn** đẩy tin.
+- Chỉ ghi sau khi đã qua mốc cắt. Dòng trong `news_snapshot` và dòng đã đẩy không bao giờ sửa: tin của lần tính đầu tiên được giữ.
 
 | `news_status` | Nghĩa | Ba trường kia |
 |---|---|---|
@@ -57,7 +58,8 @@ Dòng lưu trước migration 027 có `news_status` là `NULL`; reader đọc th
 
 Test khóa hợp đồng:
 
-- Bên ghi: `tests/fusion/test_news_contract.py` (từ bài tin trong SQLite đến `forecast_ranges`) và
+- Bên ghi: `tests/fusion/test_news_contract.py` (từ bài tin trong SQLite đến `forecast_ranges`),
+  `tests/fusion/test_news_snapshot.py` (giá trị bằng đường cũ; đường đẩy không nạp module sắp ngừng) và
   `tests/fusion/test_stocksense.py`.
 - Bên đọc: `apps/api/src/market/ai-core-contract.test.js` trong StockSenseVN (chạy migration thật và SQL thật).
 - Cả hai cần `STOCKSENSE_TEST_DATABASE_URL`, trỏ tới database được phép tạo schema. Không đặt thì các ca này bị skip,
@@ -67,8 +69,7 @@ Test khóa hợp đồng:
 ## Quyết định 2026-11-29: ngừng vận hành phần không phục vụ web
 
 Chủ dự án chốt: ngừng `volcast`, model hướng giá (`fusion/direction.py`) và bảng quyết định Streamlit,
-**sau khi** tách snapshot tin khỏi `fusion_decision`. Chưa bước nào được tắt: `push_ranges` vẫn đọc snapshot tin từ
-`fusion_decision`, nên `fusion.live` còn phải chạy.
+**sau khi** tách snapshot tin khỏi `fusion_decision`. PR 2 đã tách; chưa bước nào được tắt cho đến PR 3.
 
 1. **PR 1** (tài liệu này và test hợp đồng): không đổi cron, schema, bundle, phiên bản web đọc.
 2. **PR 2:** tách phần tạo snapshot (TF-IDF + regex) khỏi phần quyết định trong `fusion.live`; đường cũ vẫn chạy. Chạy
@@ -85,16 +86,29 @@ Giữ nguyên trong đợt này:
 - `ai_core/models/mmf`: `rangecast` còn import `mmf.config` và `mmf.evaluate`, và lượt chấm holdout chưa chạy.
 - Python; chưa xét chuyển sang C++.
 
-## Việc phải xử lý ở PR 2 và PR 3
+## Kết quả PR 2 (2026-11-30)
 
-Kết quả rà ngày 2026-11-29.
+`ai_core/fusion/news_snapshot.py` ghi bảng `news_snapshot`; `fusion.live` dùng chung hàm `snapshot` của nó.
+`stocksense` và `stocksense_news` không còn nạp `fusion.live`, `volcast` hay `direction` (`CLOSE_UTC` chuyển sang
+`ai_core/trading.py`). Khác đường cũ: không ghi trước mốc cắt, và dòng đã ghi không bị thay.
 
-- `ai_core/fusion/stocksense.py` import `NLP_MODEL`, `VERSION` từ `fusion.live` và `CLOSE_UTC` từ
-  `volcast.trial_forecast`. `fusion.live` import `volcast` và `direction` ở đầu file. Đường mới không được import các
-  module sắp ngừng.
-- Nơi đọc `fusion_decision` hoặc `vol_forecast` trong repo này: `fusion/live.py`, `fusion/stocksense.py` (`push_ranges`,
-  và `push` không còn được gọi), `fusion/board.py`, `fusion/app.py`, `fusion/shadow.py`. Không thấy code nào trong
-  StockSenseVN đọc hai bảng này.
+So trên bản sao `nlp.db` thật, 9 phiên 2026-11-12..27, `rangecast-v1` và `v2`, đường cũ (code PR 1) với đường mới, đẩy vào
+PostgreSQL tạm: 180 snapshot, 332 dòng `forecast_ranges` và 10 dòng `market_summary` giống hệt (`ok` 310,
+`unsupported` 22). Xóa 41 bài đã chấm trong một ngày ở cả hai bản sao: vẫn giống hệt (`ok` 240, `unavailable` 70,
+`unsupported` 22). Snapshot tính lại khớp cả 180 dòng hệ thống thật đã lưu trong `fusion_decision`. Không gọi riêng API
+của StockSenseVN: reader chỉ đọc các bảng đã so (không so `id` và mốc thời gian ghi).
+
+**Đưa vào chạy thật:** merge ngoài khung 15:00–16:00 ngày thường. Phiên cũ không được back-fill vào `news_snapshot`; dòng
+web đã có không đổi, nhưng một dải của phiên cũ chưa từng đẩy được sẽ mang `news_status = unavailable`. Quay lại: revert
+commit của PR này (bảng `news_snapshot` để lại cũng không ảnh hưởng).
+
+## Việc phải xử lý ở PR 3
+
+Kết quả rà ngày 2026-11-29, cập nhật sau PR 2.
+
+- Nơi còn đọc `fusion_decision` hoặc `vol_forecast` trong repo này: `fusion/live.py`, `fusion/stocksense.py` (chỉ `push`,
+  không còn được gọi), `fusion/board.py`, `fusion/app.py`, `fusion/shadow.py`. Không thấy code nào trong StockSenseVN đọc
+  hai bảng này.
 - Bước `news.cli quotes` ghi `market_quote`; nơi đọc là `volcast.live_bars` và `fusion/app.py`. Khi bỏ `volcast`,
   xét bỏ luôn bước này.
 - Source `volcast` vẫn cần cho code khác: `mmf/fundamentals.py` và `mmf/text.py` import từ nó. PR 3 chỉ bỏ bước cron.

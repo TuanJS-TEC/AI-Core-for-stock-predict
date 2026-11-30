@@ -1,15 +1,15 @@
-"""Contract of the news data shipped with a forecast: article results -> fusion.live -> fusion_decision -> push_ranges ->
-forecast_ranges (docs/runtime.md). Whatever replaces fusion_decision as the snapshot source must produce EXPECTED too.
+"""Contract of the news data shipped with a forecast: article results -> fusion.news_snapshot -> news_snapshot ->
+push_ranges -> forecast_ranges (docs/runtime.md).
 The reader half is apps/api/src/market/ai-core-contract.test.js in StockSenseVN and uses the same values."""
 import pandas as pd
 import pytest
 
 from ai_core.fusion import config as C
-from ai_core.fusion import live
+from ai_core.fusion import live, news_snapshot
 from ai_core.fusion.stocksense import push_ranges
 from ai_core.news import storage
 
-from .test_stocksense import all_rows, pg, rng, row  # noqa: F401  (pg is a fixture)
+from .test_stocksense import all_rows, pg, rng  # noqa: F401  (pg is a fixture)
 
 DAY = "2026-11-12"                       # forecast cutoff: 15:00 Vietnam = 08:00 UTC
 NOW = pd.Timestamp(f"{DAY} 16:00", tz="Asia/Ho_Chi_Minh")
@@ -58,7 +58,8 @@ def sq():
     article(c, "duplicate", f"{DAY}T06:00:00Z", representative=0, text="Tài sản bị phát mại")
     article(c, "other-model", f"{DAY}T06:00:00Z", model="phobert-phobert-v1", text="Ngân hàng siết nợ")
     article(c, "seam", f"{DAY}T06:00:00Z", symbol="VIC", pos=0.7, neg=0.1)
-    live.main(now=NOW, c=c, hist=history(), dirp={})
+    live.main(now=NOW, c=c, hist=history(), dirp={})       # still runs next to news_snapshot until PR 3
+    news_snapshot.main(now=NOW, c=c, hist=history())
     for s in EXPECTED:
         r = rng(symbol=s, base_date=DAY)
         c.execute(f"INSERT INTO range_forecast ({','.join(r)}) VALUES ({','.join('?' * len(r))})", list(r.values()))
@@ -89,11 +90,12 @@ def test_push_ranges_ships_the_news_snapshot(sq, pg):
     assert stored(pg) == EXPECTED
 
 
-@pytest.mark.parametrize("change", [{"h": 2}, {"version": "other"}, {"base_date": "2026-11-11"}], ids=["horizon", "version", "session"])
-def test_push_ranges_takes_only_the_snapshot_of_the_same_horizon_version_and_session(sq, pg, change):
-    sq.execute("DELETE FROM fusion_decision")
-    r = row(**{"h": 5, "base_date": DAY, "has_news": 1, "sentiment_mean_24h": 0.9, **change})
-    sq.execute(f"INSERT INTO fusion_decision ({','.join(r)}) VALUES ({','.join('?' * len(r))})", list(r.values()))
+@pytest.mark.parametrize("change", [{"version": "other"}, {"base_date": "2026-11-11"}], ids=["version", "session"])
+def test_push_ranges_takes_only_the_snapshot_of_the_same_version_and_session(sq, pg, change):
+    sq.execute("DELETE FROM news_snapshot")
+    r = {"symbol": "FPT", "base_date": DAY, "has_news": 1, "sentiment_mean_24h": 0.9, "risk_flags": "[]",
+         "version": news_snapshot.VERSION, "created_at": "t", **change}
+    sq.execute(f"INSERT INTO news_snapshot ({','.join(r)}) VALUES ({','.join('?' * len(r))})", list(r.values()))
     push_ranges(sq, pg)
     assert stored(pg)["FPT"] == ("unavailable", False, None, [])
 
@@ -101,6 +103,6 @@ def test_push_ranges_takes_only_the_snapshot_of_the_same_horizon_version_and_ses
 def test_the_first_pushed_news_is_kept(sq, pg):
     pg.execute("INSERT INTO symbols VALUES ('VIC', true)")
     push_ranges(sq, pg)
-    sq.execute("UPDATE fusion_decision SET has_news = 1, sentiment_mean_24h = -0.9, risk_flags = '[\"seizure\"]'")
+    sq.execute("UPDATE news_snapshot SET has_news = 1, sentiment_mean_24h = -0.9, risk_flags = '[\"seizure\"]'")
     assert push_ranges(sq, pg) == 0
     assert stored(pg) == EXPECTED

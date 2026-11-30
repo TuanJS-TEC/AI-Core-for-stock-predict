@@ -16,7 +16,6 @@ Write rules (primary key = symbol, base_date, h, version):
   an existing row is kept, and a later valid run for that key replaces the DATA_INVALID row.
 DATA_INVALID rows carry NULL p_strong/call: such a row never displays a signal."""
 import json
-from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import numpy as np
@@ -24,16 +23,14 @@ import pandas as pd
 
 from . import config as C
 from . import direction as D
+from .news_snapshot import NLP_MODEL, snapshot
 from .prices import load_prices
 from ai_core.news import storage                               # noqa: E402
-from ai_core.news.contract import build_snapshot               # noqa: E402
 from ai_core.models.volcast import volcast                      # noqa: E402
-from ai_core.models.volcast.trial_forecast import CLOSE_UTC     # noqa: E402
 from ai_core.news.pipeline import load_results                 # noqa: E402
 from ai_core.prices import sessions as P                                # noqa: E402
 
-VERSION = "decision-v1-trend"
-NLP_MODEL = "baseline-tfidf-lr-v1"
+VERSION = C.DECISION_VERSION
 SEAM_SESSIONS = 21
 VN = "Asia/Ho_Chi_Minh"                                      # SESSION_DATA_READY (15:00) is Vietnam wall-clock time
 
@@ -105,11 +102,7 @@ def rows(hist, results, vol, now, symbols=C.UNIVERSE, dirp=None) -> list[tuple]:
     hol, t, out, dirp = holidays(hist), storage.now(), [], dirp or {}
     for s in symbols:
         base = hist.loc[hist["symbol"] == s, "date"].max()
-        cutoff = datetime.combine(base.date(), CLOSE_UTC, tzinfo=timezone.utc)
-        mine = [r for r in results if r.symbol == s]
-        snap = build_snapshot(mine, s, cutoff, "live", NLP_MODEL)
-        f, win = snap.features, set(snap.lineage)
-        flags = sorted({k for r in mine if r.result_id in win for k in r.risk_flags})
+        f, flags = snapshot(results, s, base.date())
         status = data_status(hist, s, now, hol)
         base = str(base.date())
         for h in C.HORIZONS:

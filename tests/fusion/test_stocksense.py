@@ -221,6 +221,7 @@ def test_push_since_skips_old_dates(pg):
 
 
 # --- price ranges (rangecast): migration 025 --------------------------------------------------------------------------
+from ai_core.fusion.news_snapshot import VERSION as NEWS_VERSION
 from ai_core.fusion.stocksense import push_ranges
 from ai_core.models.rangecast.rangecast import VERSION as RANGE_VERSION
 
@@ -245,8 +246,17 @@ def scored(sq, processed_at, model="baseline-tfidf-lr-v1"):
                (f"r-{processed_at}-{model}", f"v-{processed_at}", "VCB", "VCB", "direct", "[]", "x", 0.1, 0.8, 0.1, 0, model, processed_at))
 
 
-def sq_ranges(ranges, decisions=(), processed=("2026-11-12T06:00:00Z",)):
-    c = sq_with(*decisions)
+def snap(**kw):
+    r = dict(symbol="FPT", base_date="2026-11-12", has_news=0, sentiment_mean_24h=None, risk_flags="[]",
+             version=NEWS_VERSION, created_at="2026-11-12T08:30:00Z")
+    r.update(kw)
+    return r
+
+
+def sq_ranges(ranges, snapshots=(), processed=("2026-11-12T06:00:00Z",)):
+    c = storage.connect(":memory:")
+    for r in snapshots:
+        c.execute(f"INSERT INTO news_snapshot ({','.join(r)}) VALUES ({','.join('?' * len(r))})", list(r.values()))
     for at in processed:
         scored(c, at)
     for r in ranges:
@@ -256,7 +266,7 @@ def sq_ranges(ranges, decisions=(), processed=("2026-11-12T06:00:00Z",)):
 
 def test_push_ranges_writes_batch_ranges_and_level_counts(pg):
     sq = sq_ranges([rng(h=2, risk_level="normal"), rng(h=5), rng(symbol="VNM", h=5, risk_level="low")],
-                   [row(h=5, has_news=1, sentiment_mean_24h=-0.31, risk_flags='["sanction"]')])
+                   [snap(has_news=1, sentiment_mean_24h=-0.31, risk_flags='["sanction"]')])
     assert push_ranges(sq, pg) == 3
     assert one(pg, "SELECT data_date::text, model_version, state FROM market_batches") == ("2026-11-12", RANGE_VERSION, "experimental")
     got = one(pg, "SELECT low_pct::float, high_pct::float, coverage::float, risk_level, has_news, sentiment_24h, risk_flags "
@@ -270,12 +280,12 @@ NEWS = "SELECT news_status, has_news, sentiment_24h, risk_flags FROM forecast_ra
 
 
 def test_push_ranges_marks_news_ok_when_the_snapshot_found_none(pg):
-    assert push_ranges(sq_ranges([rng()], [row(h=5, has_news=0)]), pg) == 1
+    assert push_ranges(sq_ranges([rng()], [snap(has_news=0)]), pg) == 1
     assert one(pg, NEWS) == ("ok", False, None, [])
 
 
 def test_push_ranges_marks_news_ok_and_keeps_the_snapshot(pg):
-    assert push_ranges(sq_ranges([rng()], [row(h=5, has_news=1, sentiment_mean_24h=0.5)]), pg) == 1
+    assert push_ranges(sq_ranges([rng()], [snap(has_news=1, sentiment_mean_24h=0.5)]), pg) == 1
     assert one(pg, NEWS) == ("ok", True, 0.5, [])
 
 
@@ -294,13 +304,13 @@ def test_push_ranges_marks_a_missing_snapshot_of_a_supported_symbol_unavailable(
     (("2026-11-12T08:00:00Z",), "ok"), (("2026-11-12T08:00:01Z",), "unavailable")],
     ids=["never", "just_over_24h_before_cutoff", "24h_before_cutoff", "at_cutoff", "only_after_cutoff"])
 def test_push_ranges_does_not_trust_a_snapshot_when_the_news_pipeline_was_idle(pg, processed, status):
-    sq = sq_ranges([rng()], [row(h=5, has_news=1, sentiment_mean_24h=0.5, risk_flags='["sanction"]')], processed)
+    sq = sq_ranges([rng()], [snap(has_news=1, sentiment_mean_24h=0.5, risk_flags='["sanction"]')], processed)
     assert push_ranges(sq, pg) == 1
     assert one(pg, NEWS) == ((status, True, 0.5, ["sanction"]) if status == "ok" else (status, False, None, []))
 
 
 def test_results_of_another_nlp_model_do_not_prove_the_pipeline_worked(pg):
-    sq = sq_ranges([rng()], [row(h=5, has_news=0)], processed=())
+    sq = sq_ranges([rng()], [snap(has_news=0)], processed=())
     scored(sq, "2026-11-12T06:00:00Z", model="phobert-phobert-v1")
     push_ranges(sq, pg)
     assert one(pg, NEWS)[0] == "unavailable"

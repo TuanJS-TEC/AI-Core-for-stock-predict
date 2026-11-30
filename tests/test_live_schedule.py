@@ -14,7 +14,7 @@ NEWS = ["collect", "process", "news-push"]
     ("2026-11-12 03:00", NEWS),                                  # night, 15-min mark
     ("2026-11-12 10:02", NEWS),                                  # day, between marks
     ("2026-11-12 10:00", NEWS + ["quotes"]),
-    ("2026-11-12 15:16", NEWS + ["predict", "rangecast", "live", "forecast-push"]),
+    ("2026-11-12 15:16", NEWS + ["predict", "rangecast", "live", "news-snapshot", "forecast-push"]),
     ("2026-11-12 15:20", NEWS),
     ("2026-11-14 10:00", NEWS),                                  # Saturday: no quotes
     ("2026-11-12 22:00", NEWS),                                  # 22:00 is still a 15-min mark

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Live loop: new news -> both production models -> SSI board (trading hours only). Meant for cron every 2 min (see the cadence rules below).
+# Live loop: new news -> both news models -> StockSenseVN; after the close also the price-range forecast (docs/runtime.md).
+# Meant for cron every 2 min (see the cadence rules below).
 # Each step is incremental (collect skips stored URLs, process skips scored versions), so a rerun is cheap.
 set -u
 cd "$(dirname "$0")/.."   # repo root
@@ -16,7 +17,7 @@ fi
 CLI=".venv/bin/python -m ai_core.news.cli -v"
 dry() { [ -n "${LIVE_DRY:-}" ] && echo "$1"; }   # dry mode: print the step name and return 0, so the real command after || is skipped
 hm=$((10#$(now +%H%M)))
-# cron runs every 2 min. full = on a 15-min mark (the old cadence): news + quotes + forecast. day = 07:00-22:00: news only.
+# cron runs every 2 min. full = on a 15-min mark (the old cadence): news + forecast. day = 07:00-22:00: news only.
 full=0; [ $((10#$(now +%M) % 15)) -lt 2 ] && full=1
 day=0; [ "$hm" -ge 700 ] && [ "$hm" -lt 2200 ] && day=1
 [ "$full" = 0 ] && [ "$day" = 0 ] && exit 0
@@ -31,12 +32,9 @@ $CLI process --model phobert:data/news/models/phobert-v1 --abstain-entropy 0.571
 # push the newly scored news to StockSenseVN (unset STOCKSENSE_DATABASE_URL = skip)
 dry news-push || .venv/bin/python -m ai_core.fusion.stocksense_news || echo "stocksense news push failed, continuing"
 [ "$full" = 1 ] || exit 0
-if [ "$weekday" = 1 ] && [ "$hm" -ge 900 ] && [ "$hm" -le 1515 ]; then dry quotes || $CLI quotes; fi
-# own window, not nested in the quotes one: predict reads the stored post-close bar (live_bars only accepts fetched_at >= 08:00 UTC), so an early run harmlessly re-predicts the previous session
+# after the close: until the 15:20 price sync a run only repeats the previous session; rows already stored are never rewritten
 if [ "$weekday" = 1 ] && [ "$hm" -ge 1500 ] && [ "$hm" -le 1600 ]; then
-    dry predict || .venv/bin/python -m ai_core.models.volcast.volcast predict || echo "volcast predict failed, continuing"
     dry rangecast || .venv/bin/python -m ai_core.models.rangecast.rangecast predict || echo "rangecast predict failed, continuing"
-    dry live || .venv/bin/python -m ai_core.fusion.live || echo "decision write failed, continuing"
     dry news-snapshot || .venv/bin/python -m ai_core.fusion.news_snapshot || echo "news snapshot failed, continuing"
     dry forecast-push || .venv/bin/python -m ai_core.fusion.stocksense || echo "stocksense push failed, continuing"
 fi

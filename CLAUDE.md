@@ -6,14 +6,14 @@ Vietnamese stock research (HOSE): prices + news + financials → T+2/T+5 forecas
 ai_core/prices   price data layer (sync, validation, snapshots, features, labels, splits)   
 ai_core/news     news → sentiment → point-in-time text features (SQLite nlp.db)             
 ai_core/models   mmf (multimodal trend forecast) and volcast (volatility forecast)
-ai_core/fusion   live decision board, shadow report, direction GO/NO-GO, Finhay sync, Streamlit app
+ai_core/fusion   StockSenseVN push, news snapshot, Finhay sync; retired: decision board, shadow report, direction GO/NO-GO, Streamlit app
 ai_core/paths.py the only module that knows where things live
 jobs/            cron entry points (thin); tests/ mirrors the packages
 ```
 
 **Read `docs/runtime.md` first**: what runs live (cron -> model -> SQLite -> PostgreSQL -> StockSenseVN), the three outputs
 the web depends on, the news data contract, and the 2026-11-29 decision to retire volcast, the direction model and the
-Streamlit board (not switched off yet: PR 3; the web's news snapshot now comes from `fusion.news_snapshot`).
+Streamlit board (removed from the cron by PR 3: source and data kept; the web's news snapshot comes from `fusion.news_snapshot`).
 
 Dependencies are one-way and enforced by `tests/test_architecture.py`: `prices` and `news` never import each other; `models` import them; `fusion` sits on top. `ai_core/__init__.py`, `prices/__init__.py` and `fusion/__init__.py` stay empty (the Finhay and cross-check crons must not drag in torch).
 
@@ -29,7 +29,7 @@ All code asks `ai_core/paths.py` for these locations; run everything from the re
 
 Price sync (`jobs/sync_prices.py`, cron 15:20) runs on `.venv` (vnstock 4.x, source kbs, no key or OTP needed). `sync.py` also works on `~/.venv_6x` (vnstock 6.0.0, source tcbs, needs `vnstock auth tcbs` and an unlocked keyring); the cross-check cron uses that one. vnstock 6 and 4 cannot share a venv. The vendor disabled all pre-6.0.0 builds on 2026-11-11 (rc4 stopped working then); 4.0.9 still worked that day but may be cut off, in which case move the sync back to `.venv_6x` or put the tcbs key in env/.env.
 
-Tests (two venvs, run from the repo root; expected on `.venv` 331 passed + 37 skipped (368 passed with Postgres), on
+Tests (two venvs, run from the repo root; expected on `.venv` 333 passed + 37 skipped (370 passed with Postgres), on
 `.venv_mmf` 280 passed + 1 skipped; the Postgres tests (the StockSenseVN bridge and the data contract of
 `docs/runtime.md`) run when `STOCKSENSE_TEST_DATABASE_URL` points at a database they may create a schema in):
 ```
@@ -42,7 +42,7 @@ Corporate-event calendar (VCI, via vnstock 4 in `.venv`): `python -m ai_core.pri
 rangecast (`ai_core/models/rangecast`, `.venv`, no torch): 80% price band + volatility level for T+2/T+5 from a pooled HAR
 regression; `eval` (R11, run once 2026-11-13: `docs/reports/rangecast_report.md`, do not rerun variants), `train` (bundle
 `data/rangecast/rangecast.joblib`, fit on `data/prices`), `predict` (SQLite `range_forecast`, rows never rewritten; cron step
-in `jobs/live_update.sh` after volcast).
+in `jobs/live_update.sh`).
 **Live is `rangecast-v2` since 2026-11-28** (31 symbols in `data/prices`, the web shows 23; owner approved a 4-session shadow
 instead of 10-15). R13 passed on the development region only, not an independent confirmation
 (`docs/reports/rangecast31_report.md`, do not rerun). v2 needs 28/31 symbols or nobody gets a row. Switch record, log,

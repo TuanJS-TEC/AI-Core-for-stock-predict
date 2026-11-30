@@ -46,6 +46,6 @@ thresholds: baseline H > 0.888, PhoBERT H > 0.571, both ~73% coverage at 0.85 ac
 Add `-v` / `-vv` to any command for fetch, link, passage and probability logs.
 `quotes` logs one line per symbol - sentiment, abstain/weak share, matched price, move, move vs an equal-weight
 market proxy - and is the monitoring view for sentiment against real prices. It measures CO-MOVEMENT, not accuracy:
-the text features have no measured forecasting power (see `docs/news/model_report.md`). UI: `streamlit run ai_core/fusion/app.py`,
+the text features have no measured forecasting power (see `docs/news/model_report.md`). UI (retired, the cron no longer feeds it, see `docs/runtime.md`): `streamlit run ai_core/fusion/app.py`,
 tabs "Theo mã CK", "Sentiment vs Giá SSI" and "Dự báo biến động".
 Never tune on the `eval` stream.

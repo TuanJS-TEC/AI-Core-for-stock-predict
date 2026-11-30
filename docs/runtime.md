@@ -1,7 +1,8 @@
 # Đường chạy thật của AI_Core
 
 StockSenseVN (`../StockSenseVN`) là hệ thống duy nhất AI_Core phục vụ. Web không gọi code Python và không đọc file
-model: nó chỉ đọc PostgreSQL mà AI_Core ghi vào. Cập nhật 2026-11-29.
+model: dữ liệu từ AI_Core chỉ đi qua PostgreSQL. Bảng giá và nến trong phiên do StockSenseVN tự lấy từ SSI iBoard
+và DNSE, không phụ thuộc AI_Core. Cập nhật 2026-11-30.
 
 ```
 cron                      model                          SQLite data/news/nlp.db      PostgreSQL                  StockSenseVN
@@ -15,7 +16,6 @@ live_update  */2 phút
     fusion.news_snapshot ─> tin đi kèm (TF-IDF, regex) ─> news_snapshot       ┴──> forecast_ranges,          ─> dự báo T+2/T+5
     fusion.stocksense                                                             market_batches,
                                                                                   market_summary
-    volcast, fusion.live (còn chạy đến PR 3) ───────> vol_forecast, fusion_decision   (web không đọc)
 ```
 
 `jobs/live_update.sh` chỉ chạy trong thư mục chính của repo, qua cài đặt editable: **sửa code ở đó là sửa live** ở lần
@@ -69,7 +69,7 @@ Test khóa hợp đồng:
 ## Quyết định 2026-11-29: ngừng vận hành phần không phục vụ web
 
 Chủ dự án chốt: ngừng `volcast`, model hướng giá (`fusion/direction.py`) và bảng quyết định Streamlit,
-**sau khi** tách snapshot tin khỏi `fusion_decision`. PR 2 đã tách; chưa bước nào được tắt cho đến PR 3.
+**sau khi** tách snapshot tin khỏi `fusion_decision`. PR 2 đã tách, PR 3 đã gỡ khỏi cron (xem "Kết quả PR 3").
 
 1. **PR 1** (tài liệu này và test hợp đồng): không đổi cron, schema, bundle, phiên bản web đọc.
 2. **PR 2:** tách phần tạo snapshot (TF-IDF + regex) khỏi phần quyết định trong `fusion.live`; đường cũ vẫn chạy. Chạy
@@ -102,14 +102,19 @@ của StockSenseVN: reader chỉ đọc các bảng đã so (không so `id` và 
 web đã có không đổi, nhưng một dải của phiên cũ chưa từng đẩy được sẽ mang `news_status = unavailable`. Quay lại: revert
 commit của PR này (bảng `news_snapshot` để lại cũng không ảnh hưởng).
 
-## Việc phải xử lý ở PR 3
+## Kết quả PR 3 (2026-11-30)
 
-Kết quả rà ngày 2026-11-29, cập nhật sau PR 2.
+`jobs/live_update.sh` không còn chạy `volcast predict`, `fusion.live` và `news.cli quotes`. Trong khung 15:00–16:00
+ngày thường còn ba bước: `rangecast predict`, `fusion.news_snapshot`, `fusion.stocksense`. Đánh dấu ngừng dùng:
+Streamlit (`fusion/app.py`, có cảnh báo trên đầu trang), `fusion/live.py`, `fusion/shadow.py`. Không xóa source, bảng
+SQLite hay model bundle.
 
-- Nơi còn đọc `fusion_decision` hoặc `vol_forecast` trong repo này: `fusion/live.py`, `fusion/stocksense.py` (chỉ `push`,
-  không còn được gọi), `fusion/board.py`, `fusion/app.py`, `fusion/shadow.py`. Không thấy code nào trong StockSenseVN đọc
-  hai bảng này.
-- Bước `news.cli quotes` ghi `market_quote`; nơi đọc là `volcast.live_bars` và `fusion/app.py`. Khi bỏ `volcast`,
-  xét bỏ luôn bước này.
-- Source `volcast` vẫn cần cho code khác: `mmf/fundamentals.py` và `mmf/text.py` import từ nó. PR 3 chỉ bỏ bước cron.
-- Bảng Streamlit và báo cáo shadow của nó (`fusion/shadow.py`, cần 40 phiên) sẽ ngừng có dữ liệu mới sau PR 3.
+- `market_quote` ngừng tích lũy. Nơi đọc duy nhất trong repo là `volcast.live_bars` và Streamlit. Đây là giá SSI chụp
+  tại thời điểm chạy: khoảng thời gian không thu sẽ **không lấy bù được**.
+- `vol_forecast` và `fusion_decision` dừng ở phiên cuối trước khi merge. Báo cáo shadow của bảng quyết định (cần 40
+  phiên) không có thêm dữ liệu.
+- Cron shadow Rangecast/R13 chỉ đọc `range_forecast` của DB live, nên không bị ảnh hưởng.
+- Source `volcast` vẫn cần cho `mmf/fundamentals.py`, `mmf/text.py` và các module đã ngừng dùng.
+
+**Quay lại:** revert commit PR 3, hoặc chạy tay `python -m ai_core.news.cli quotes`, `ai_core.models.volcast.volcast
+predict` và `ai_core.fusion.live` (phiên không thu `market_quote` thì `volcast` thiếu bar live của phiên đó).

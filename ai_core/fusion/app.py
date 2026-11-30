@@ -1,4 +1,5 @@
-"""NLP Module Inspector — Streamlit debugging UI for the Vietnamese stock sentiment model."""
+"""NLP Module Inspector — Streamlit debugging UI for the Vietnamese stock sentiment model.
+RETIRED (PR 3 of the web-only cleanup, docs/runtime.md): kept for looking at old data; StockSenseVN is the running UI."""
 import re
 from pathlib import Path
 
@@ -32,6 +33,8 @@ st.set_page_config(page_title="NLP Inspector",
 st.markdown("""<style>
 .stTabs [data-baseweb="tab"] { padding: 0 22px; }
 </style>""", unsafe_allow_html=True)
+st.warning("Bảng này đã ngừng vận hành: giá SSI, dự báo biến động và bảng quyết định không còn được cron cập nhật. "
+           "Giao diện đang vận hành là StockSenseVN.")
 
 
 # ── helpers ─────────────────────────────────────────────────────────────────

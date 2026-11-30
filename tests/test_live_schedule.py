@@ -7,16 +7,19 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "jobs" / "live_update.sh"
 NEWS = ["collect", "process", "news-push"]
+FORECAST = ["rangecast", "news-snapshot", "forecast-push"]
 
 
 @pytest.mark.parametrize("clock,steps", [
     ("2026-11-12 03:04", []),                                    # night, not a 15-min mark
     ("2026-11-12 03:00", NEWS),                                  # night, 15-min mark
     ("2026-11-12 10:02", NEWS),                                  # day, between marks
-    ("2026-11-12 10:00", NEWS + ["quotes"]),
-    ("2026-11-12 15:16", NEWS + ["predict", "rangecast", "live", "news-snapshot", "forecast-push"]),
+    ("2026-11-12 10:00", NEWS),                                  # no market quotes: only retired code read them
+    ("2026-11-12 15:16", NEWS + FORECAST),
+    ("2026-11-12 15:00", NEWS + FORECAST),                       # first run of the window
+    ("2026-11-12 16:00", NEWS + FORECAST),                       # last run of the window
     ("2026-11-12 15:20", NEWS),
-    ("2026-11-14 10:00", NEWS),                                  # Saturday: no quotes
+    ("2026-11-14 15:30", NEWS),                                  # Saturday: no forecast
     ("2026-11-12 22:00", NEWS),                                  # 22:00 is still a 15-min mark
     ("2026-11-12 22:02", []),
 ])

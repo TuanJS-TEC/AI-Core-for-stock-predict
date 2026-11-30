@@ -1,0 +1,52 @@
+# R15: quy trình rangecast-v2 trên 54 mã HOSE chưa ai dùng
+
+Chạy một lần, 2026-11-30 09:55:50 UTC (16:55 +07), sau khi chủ dự án ký bản 2 lúc 16:55. Luật:
+`rangecast_fresh_preregistration.md` (SHA-256 bản ký `a015852672f88675360ad131ecb739315636058753fdd55c74090fc79e0bc289`).
+Kết quả gốc: `data/rangecast/r15/runs/20261130T095550Z-c7c6744a/` (`STARTED` 09:55:50, `SCORED` 09:55:52, `result.json`,
+`rows.parquet`). Lệnh đúng như luật; `hosts_id`, `guests_id`, `code_sha256` khớp (bộ chạy từ chối nếu lệch).
+
+**Nhóm `hose_fresh`: PASS (K1, K2, K3 đạt).**
+
+## Số gộp (cổng)
+
+| h | Eligible = emitted = scored | Phiên | Độ phủ (K1: 0,77–0,83) | Dưới / trên dải | Rộng (%) | Pinball − naive20: trung bình [2,5%; 97,5%] (K2: cận trên < 0) |
+|---|---|---|---|---|---|---|
+| 2 | 19 764 | 366 | **0,7987** | 0,1015 / 0,0998 | 6,84 | −0,000389 [−0,000499; **−0,000063**] |
+| 5 | 18 792 | 348 | **0,7854** | 0,1079 / 0,1067 | 10,75 | −0,000868 [−0,001093; **−0,000284**] |
+
+K3: phát 100% hàng eligible ở nhóm × h và ở mọi mã × h. Điểm bắt đầu khối ít nhất trong một fold: 39 (tối thiểu 2).
+Hàng không eligible chỉ có lý do `crosses_block_end` (nhãn vượt cuối khối).
+
+## Chẩn đoán (không phải cổng, mục 5 của luật)
+
+| h | Độ phủ theo mã: trung vị | Thấp nhất | Cao nhất | Số mã trong [0,75; 0,85] | Dưới 0,70 / trên 0,90 |
+|---|---|---|---|---|---|
+| 2 | 0,801 | 0,721 (VSC) | 0,885 (KDC) | 51 / 54 | 0 / 0 |
+| 5 | 0,784 | 0,716 (GEX) | 0,891 (BWE) | 45 / 54 | 0 / 0 |
+
+Số theo mã, theo fold và hàng bị loại: `result.json` (`by_symbol`, `blocks`, `excluded`). Không dùng để nói "đạt ở nhóm con"
+hay để chọn mã phát.
+
+## Đọc cùng R14 (bắt buộc theo luật, mục 7)
+
+| Lần | Nhóm | Độ phủ h = 2 / h = 5 | K2 | Kết luận |
+|---|---|---|---|---|
+| R14 | `hose4`, 4 mã | 0,774 / 0,761 | trượt ở h = 2 | FAIL (giữ nguyên) |
+| R15 | `hose_fresh`, 54 mã | 0,799 / 0,785 | đạt cả hai h | PASS |
+
+R15 không phủ nhận R14: R14 vẫn là FAIL trên 4 mã của nó. Hai kết quả cùng thiết kế; R15 có nhóm lớn hơn nhiều, nên khoảng
+bootstrap hẹp hơn.
+
+## PASS này cho phép và không cho phép gì
+
+- **Cho phép** chủ dự án **xem xét** phát hành có giám sát trong phạm vi đã kiểm: quy trình v2, mã HOSE có dữ liệu sạch như
+  E2–E4, giai đoạn 10/2024–10/2026.
+- **Không** xác nhận trực tiếp file bundle live; **không** thay thế kiểm tiến; **không** kiểm chế độ thị trường mới (không có
+  cú sốc kiểu 3/2020); E3–E4 là chọn hồi cứu, nên kết quả nói về mã có dữ liệu sạch cả kỳ.
+- Trạng thái live **chưa đổi**. Trước khi bỏ nhãn (mục 8 của luật, mỗi bước chủ dự án duyệt riêng):
+  1. kiểm tương ứng bundle – quy trình;
+  2. cài, test và diễn tập lưới giám sát/thu hồi (độ phủ 20 phiên ngoài [0,70; 0,90] → batch kế tiếp về `experimental`, báo
+     admin);
+  3. chủ dự án duyệt đổi trạng thái trên live.
+
+R15 không được chạy lại.

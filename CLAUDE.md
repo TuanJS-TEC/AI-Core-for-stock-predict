@@ -37,7 +37,7 @@ Tests (two venvs, run from the repo root; expected on `.venv` 333 passed + 37 sk
 .venv_mmf/bin/python -m pytest -q tests --ignore=tests/prices --ignore=tests/news --ignore=tests/models/volcast --ignore=tests/models/rangecast --ignore=tests/fusion/test_board.py --ignore=tests/fusion/test_stocksense.py --ignore=tests/fusion/test_stocksense_news.py --ignore=tests/fusion/test_news_contract.py --ignore=tests/fusion/test_news_snapshot.py --ignore=tests/test_architecture.py --ignore=tests/test_live_schedule.py --ignore=tests/test_paths.py
 ```
 The mmf holdout (`ai_core.models.mmf.holdout`) is single-use: see `docs/mmf_thu_nghiem.md`. Never edit `docs/reports/mmf_lock.json`.
-Corporate-event calendar (VCI, via vnstock 4 in `.venv`): `python -m ai_core.prices.events` writes `data/prices/events/<day>.parquet`; meant as a weekday 15:50 cron (not installed yet) so forward checks have point-in-time events. R9 (HAR + events for the mag label): `docs/reports/mmf_har_ev_report.md`, run once on 2026-11-12, do not rerun variants.
+Corporate-event calendar (VCI, via vnstock 4 in `.venv`): `python -m ai_core.prices.events` writes `data/prices/events/<day>.parquet`; weekday 15:50 cron (installed 2026-12-03, `logs/events.log`) so forward checks have point-in-time events. R9 (HAR + events for the mag label): `docs/reports/mmf_har_ev_report.md`, run once on 2026-11-12, do not rerun variants.
 
 rangecast (`ai_core/models/rangecast`, `.venv`, no torch): 80% price band + volatility level for T+2/T+5 from a pooled HAR
 regression; `eval` (R11, run once 2026-11-13: `docs/reports/rangecast_report.md`, do not rerun variants), `train` (bundle
@@ -56,7 +56,7 @@ v1 bundle and patch: `data/deploy/2026-11-27-v2/`; the way back is in `docs/repo
 The web API is pinned with `FORECAST_MODEL_VERSION=rangecast-v2`, set on its start command, not in a file.
 
 TCBS active buy/sell share (`ai_core/fusion/tcbs_flow.py`, `~/.venv_6x`, needs a live TCBS session): the source keeps about one
-month, so `data/tcbs/supply_demand.parquet` grows only by running it every session; meant as a weekday 15:45 cron (not installed yet).
+month, so `data/tcbs/supply_demand.parquet` grows only by running it every session; weekday 15:45 cron (installed 2026-12-03, `logs/tcbs_flow.log`; needs a live TCBS session).
 Quarterly statements with real publication dates (VCI raw endpoint, 35 quarters from 2018) sit in `data/reference/bctc_quarter_vci_*.parquet`;
 loader `ai_core/models/mmf/fund_quarter.py`. R12 (quarterly instead of annual fund branch, `ai_core/models/mmf/r12.py`, tables
 `data/mmf/exp/r12/r12.md`) was run once on 2026-11-14: no proven gain, do not rerun variants.
@@ -67,6 +67,11 @@ StockSenseVN (web app, sibling repo `../StockSenseVN`, Node 22 + PostgreSQL) sho
 shows the volatility level and price range instead of up/hold/down; `fusion_decision` (decision-v1-trend) is no longer pushed
 (`stocksense.push` is kept, unused). The connection string is `STOCKSENSE_DATABASE_URL` in the git-ignored `.env`
 at the repo root; unset means skip.
+Net flows and interbank rates (`ai_core/fusion/stocksense_flows.py`, chained after the 15:40 Finhay cron): upsert the last 45
+days of `data/finhay/netflows.parquet` (symbols StockSenseVN has) into its `investor_netflows` and the last 400 days of
+`interbank_vn.parquet` into `interbank_rates` (its migrations 036, 037); upserts because Finhay revises recent days.
+`range_forecast.sigma_pct` (the percentile `risk_level` cuts, `rangecast.sigma_percentile`) goes to `forecast_ranges.sigma_pct`
+(migration 035) when that column exists; rows stored before it stay NULL.
 Since 2026-11-26 (StockSenseVN migration 027, needed by this code): `push_ranges` stores `news_status` (`ok` | `unsupported`
 = symbol outside `fusion.config.UNIVERSE` | `unavailable` = snapshot missing or no scored article in the 24 h before the
 cutoff) and only `ok` carries news; `stocksense_news` sets `symbols.news_tracked` from `config/companies.csv`. The web API

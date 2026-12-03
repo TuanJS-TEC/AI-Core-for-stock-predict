@@ -148,6 +148,14 @@ LEVEL_NOTES = {"other_calib": "stored without levels, their band is not the one 
                "clamped": "stored with a level cut at the band edge"}
 
 
+def web_column(pg, name: str, types) -> bool:
+    """Whether StockSenseVN's forecast_ranges has column `name` of one of `types` (udt names): an optional column is pushed
+    only then, so a push before the web migration, or against a column of another type, still stores the bands."""
+    return pg.execute("""SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+                         AND table_name = 'forecast_ranges' AND column_name = %s AND udt_name = ANY(%s)""",
+                      (name, list(types))).fetchone() is not None
+
+
 def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None, state: str = "experimental",
                 levels: dict | None = None) -> int:
     """Insert the range_forecast rows of `version` (base_date >= `since`) that StockSenseVN does not have yet into
@@ -158,18 +166,19 @@ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None, 
     `forecasts`: this model has no up/hold/down label.
     levels (levels.load_levels) fills forecast_ranges.level_pcts, the closes at probability 20/50/80% as returns on the
     close; without it, or while StockSenseVN has no such number-array column, the push is the same as without levels.
+    sigma_pct (rangecast.sigma_percentile, StockSenseVN migration 035) goes along when the web has that column.
     `state` is set when a batch is created (range_guard decides it); a batch that already exists keeps its state."""
     if state not in RANGE_STATES:
         raise ValueError(f"state {state!r} is not one of {RANGE_STATES}")
-    if levels and not pg.execute("""SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
-                                    AND table_name = 'forecast_ranges' AND column_name = 'level_pcts'
-                                    AND udt_name IN ('_float4', '_float8', '_numeric')""").fetchone():
+    if levels and not web_column(pg, "level_pcts", ("_float4", "_float8", "_numeric")):
         levels = None
-    column, mark = (", level_pcts", ", %s") if levels else ("", "")
+    with_pct = web_column(pg, "sigma_pct", ("float4", "float8", "numeric"))
+    optional = (["level_pcts"] if levels else []) + (["sigma_pct"] if with_pct else [])
+    column, mark = "".join(f", {c}" for c in optional), ", %s" * len(optional)
     noted = defaultdict(int)
     by_date = defaultdict(list)
     for r in sq.execute(
-            """SELECT r.symbol, r.base_date, r.h, r.lo_pct, r.hi_pct, r.sigma, r.risk_level, d.has_news, d.sentiment_mean_24h, d.risk_flags
+            """SELECT r.symbol, r.base_date, r.h, r.lo_pct, r.hi_pct, r.sigma, r.sigma_pct, r.risk_level, d.has_news, d.sentiment_mean_24h, d.risk_flags
                FROM range_forecast r LEFT JOIN news_snapshot d
                  ON d.symbol = r.symbol AND d.base_date = r.base_date AND d.version = ?
                WHERE r.model_version = ? AND (? IS NULL OR r.base_date >= ?)""", (NEWS_VERSION, version, since, since)):
@@ -191,7 +200,8 @@ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None, 
             for r in rows:
                 pcts, note = row_levels(r, levels[r["h"]]) if levels else (None, None)
                 values = [batch, r["symbol"], f"t{r['h']}", round(r["lo_pct"], 6), round(r["hi_pct"], 6), COVERAGE,
-                          r["risk_level"], *news_context(sq, r), *([pcts] if levels else [])]
+                          r["risk_level"], *news_context(sq, r), *([pcts] if levels else []),
+                          *([r["sigma_pct"]] if with_pct else [])]
                 if pg.execute(
                         f"""INSERT INTO forecast_ranges (batch_id, symbol, horizon, low_pct, high_pct, coverage, risk_level,
                                                          news_status, has_news, sentiment_24h, risk_flags{column})

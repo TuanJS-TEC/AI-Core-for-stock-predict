@@ -85,6 +85,7 @@ CREATE TABLE forecast_ranges (
 ALTER TABLE market_summary ADD COLUMN vol_low integer NOT NULL DEFAULT 0, ADD COLUMN vol_normal integer NOT NULL DEFAULT 0,
   ADD COLUMN vol_high integer NOT NULL DEFAULT 0;
 ALTER TABLE forecast_ranges ADD COLUMN level_pcts real[];
+ALTER TABLE forecast_ranges ADD COLUMN sigma_pct double precision CHECK (sigma_pct BETWEEN 0 AND 100);   -- migration 035
 INSERT INTO symbols VALUES ('FPT', true), ('BID', false), ('VNM', true), ('KDH', true);
 """
 
@@ -453,3 +454,20 @@ def test_main_passes_both_the_guard_state_and_the_live_levels_to_the_push(monkey
     monkeypatch.setattr(stocksense, "push_ranges", lambda sq, p, **kw: seen.update(kw) or 0)
     stocksense.main()
     assert seen["state"] == "production" and seen["levels"] == {"loaded": True}
+
+
+# --- sigma percentile: StockSenseVN column forecast_ranges.sigma_pct (migration 035) -------------------------------------
+def test_push_ranges_fills_sigma_pct(pg):
+    assert push_ranges(sq_ranges([rng(sigma_pct=12.5), rng(h=2)]), pg) == 2
+    assert all_rows(pg, "SELECT horizon, sigma_pct FROM forecast_ranges ORDER BY horizon") == [("t2", None), ("t5", 12.5)]
+
+
+def test_push_ranges_skips_sigma_pct_when_the_web_column_is_missing(pg):
+    pg.execute("ALTER TABLE forecast_ranges DROP COLUMN sigma_pct")
+    assert push_ranges(sq_ranges([rng(sigma_pct=12.5)]), pg) == 1
+
+
+def test_push_ranges_carries_levels_and_sigma_pct_together(pg):
+    assert push_ranges(sq_ranges([matched(sigma_pct=90.0)]), pg, levels=LEVELS) == 1
+    (pcts, pct), = all_rows(pg, "SELECT level_pcts, sigma_pct FROM forecast_ranges")
+    assert pcts is not None and pct == 90.0

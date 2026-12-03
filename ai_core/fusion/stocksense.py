@@ -149,9 +149,10 @@ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None, 
     news_status (see news_context, StockSenseVN migration 027) says whether it can be read at all. Nothing is written to
     `forecasts`: this model has no up/hold/down label.
     levels (levels.load_levels) fills forecast_ranges.level_pcts, the closes at probability 20/50/80% as returns on the
-    close; without it, or before StockSenseVN has the column, the push is the same as without levels."""
+    close; without it, or while StockSenseVN has no such number-array column, the push is the same as without levels."""
     if levels and not pg.execute("""SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
-                                    AND table_name = 'forecast_ranges' AND column_name = 'level_pcts'""").fetchone():
+                                    AND table_name = 'forecast_ranges' AND column_name = 'level_pcts'
+                                    AND udt_name IN ('_float4', '_float8', '_numeric')""").fetchone():
         levels = None
     column, mark = (", level_pcts", ", %s") if levels else ("", "")
     noted = defaultdict(int)

@@ -225,6 +225,7 @@ Không chạy `make` trên live ở task này; đó là bước deploy.
 - Produces: `push_ranges(sq, pg, version=RANGE_VERSION, since=None, levels: dict | None = None) -> int` (`levels` đúng dạng `load_levels` trả về) (giữ mọi tham số khác mà nhánh đã merge thêm vào); cột Postgres `forecast_ranges.level_pcts real[]`, NULL được.
 
 Hợp đồng cho web (chép vào kế hoạch web):
+- Cột `forecast_ranges.level_pcts real[]`, NULL được, 3 phần tử. **Không** đặt CHECK về thứ tự (mức bị chặn có thể bằng nhau); một CHECK trượt sẽ làm hỏng cả lượt đẩy. Kiểu khác mảng số thì AI_Core bỏ qua mức.
 - `level_pcts`: 3 tỉ lệ so với giá đóng cửa của `data_date`, theo thứ tự 20%, 50%, 80%; giá = `baseClose · (1 + pct)`.
 - Nghĩa: xác suất giá đóng cửa phiên đích bằng hoặc thấp hơn mức đó.
 - NULL: không hiện mức. Chưa có giá đóng cửa thì hiện theo %.

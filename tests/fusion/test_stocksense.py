@@ -374,3 +374,12 @@ def test_push_ranges_without_levels_leaves_them_null(pg):
 def test_push_ranges_still_pushes_before_the_web_migration(pg):
     pg.execute("ALTER TABLE forecast_ranges DROP COLUMN level_pcts")
     assert push_ranges(sq_ranges([matched()]), pg, levels=LEVELS) == 1
+
+
+@pytest.mark.parametrize("kind", ["jsonb", "real", "text[]"])
+def test_push_ranges_still_pushes_when_the_column_is_not_a_number_array(pg, kind):
+    """A web column of another type must not fail the INSERT: that would stop every forecast, not only the levels."""
+    pg.execute("ALTER TABLE forecast_ranges DROP COLUMN level_pcts")
+    pg.execute(f"ALTER TABLE forecast_ranges ADD COLUMN level_pcts {kind}")
+    assert push_ranges(sq_ranges([matched()]), pg, levels=LEVELS) == 1
+    assert all_rows(pg, PCTS) == [("t5", None)]

@@ -1,4 +1,5 @@
 """Shadow report for the Step-5 decision: is the live board healthy, and does live volcast hold up out of sample?
+RETIRED (docs/runtime.md): live volcast and the board no longer run, so no new sessions accumulate.
 Run: `.venv/bin/python -m ai_core.fusion.shadow >> docs/reports/shadow_report.md` (only after >= 40 sessions of
 live data; with fewer the text says so).
 Definitions (same as volcast.walk's test_acc):

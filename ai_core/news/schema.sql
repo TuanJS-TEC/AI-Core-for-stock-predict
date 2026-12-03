@@ -156,3 +156,10 @@ CREATE TABLE IF NOT EXISTS fusion_decision (
     created_at         TEXT NOT NULL,         -- UTC ISO
     PRIMARY KEY (symbol, base_date, h, version)
 );
+
+-- News shipped with a forecast (ai_core.fusion.news_snapshot): one row per symbol and price session, never rewritten.
+CREATE TABLE IF NOT EXISTS news_snapshot (
+    symbol TEXT NOT NULL, base_date TEXT NOT NULL, has_news INTEGER NOT NULL, sentiment_mean_24h REAL,
+    risk_flags TEXT NOT NULL, version TEXT NOT NULL, created_at TEXT NOT NULL,
+    PRIMARY KEY (symbol, base_date, version)
+);

@@ -61,3 +61,41 @@ def test_run_is_locked_and_single_use(tmp_path, monkeypatch):
     assert (d / "SCORED").exists() and json.loads((d / "result.json").read_text())["outcome"] == "PASS"
     with pytest.raises(SystemExit, match="already scored"):
         L.run("snap", tmp_path, "ds", L.code_sha256())
+
+
+def test_live_levels_use_the_bundle_calibration_and_refuse_moved_history():
+    fr = _many(10, 500)
+    cut = {s: f.iloc[:480] for s, f in fr.items()}
+    b = R.train_bundle(cut)
+    got = L.live_levels(fr, b)                          # sessions after the cutoff are ignored
+    assert got == L.live_levels(cut, b) and set(got) == set(R.HORIZONS)
+    for h, z in got.items():
+        assert b[h]["z"][0] < z[0] < z[1] < z[2] < b[h]["z"][1]
+    moved = {s: f.copy() for s, f in cut.items()}
+    for f in moved.values():
+        f.iloc[400:, :4] = f.iloc[400:, :4].mul(np.exp(np.linspace(0, 0.8, 80)), axis=0)
+    with pytest.raises(ValueError, match="bundle"):
+        L.live_levels(moved, b)
+
+
+@pytest.mark.parametrize("change", [{"bundle_sha256": "x"}, {"model_version": "v0"}, {"z": {"2": [1, 0, -1], "5": [-1, 0, 1]}}, {"band": {"2": [-1.3, 1.2]}},
+                                    {"z": {"2": [-1, 0, 1]}}, "not json", None])
+def test_load_levels_gives_nothing_unless_the_file_matches_the_bundle(tmp_path, change):
+    bundle = tmp_path / "b.joblib"
+    bundle.write_bytes(b"bundle")
+    good = {"model_version": R.VERSION, "bundle_sha256": hashlib.sha256(b"bundle").hexdigest(), "cutoff": "2026-11-23",
+            "z": {"2": [-1.0, -0.2, 0.9], "5": [-0.9, -0.3, 0.8]}, "band": {"2": [-1.3, 1.2], "5": [-1.3, 1.2]}}
+    path = tmp_path / "levels.json"
+    path.write_text(json.dumps(good))
+    assert L.load_levels(path, bundle) == {h: {"z": good["z"][str(h)], "band": good["band"][str(h)]} for h in (2, 5)}
+    if change is None:
+        path.unlink()
+    else:
+        path.write_text(change if isinstance(change, str) else json.dumps({**good, **change}))
+    assert L.load_levels(path, bundle) is None
+
+
+def test_make_refuses_a_result_that_did_not_pass(tmp_path):
+    (tmp_path / "result.json").write_text(json.dumps({"outcome": "FAIL"}))
+    with pytest.raises(SystemExit, match="PASS"):
+        L.main(["make", "--result", str(tmp_path)])

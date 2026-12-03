@@ -13,12 +13,16 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ai_core import paths
 from ai_core.models.rangecast import rangecast as R
 from ai_core.models.rangecast.r13 import eligible_rows, folds, load_inputs
+from ai_core.prices.data import build_panel_ragged
 from ai_core.prices.splits import split_samples
 
 P = (0.20, 0.50, 0.80)
 TOL = 0.03
+LEVELS = paths.RANGECAST / "levels.json"     # the live numbers; no file = nothing pushed (R16 must have passed to make it)
+Z_TOL = 1e-3                                 # recomputed band quantiles may differ from the bundle's by this much
 
 
 def z_levels(r, sig):
@@ -104,6 +108,66 @@ def run(snapshot_dir, out_root, dataset_id, code_sha):
     return d
 
 
+# --- the live numbers -------------------------------------------------------------------------------------------------
+def live_levels(frames, bundle):
+    """{h: [z20, z50, z80]} on the calibration block the bundle's own two quantiles came from (train_bundle's last HOLD
+    sessions). ValueError when those two can no longer be reproduced: the stored history moved under the bundle."""
+    fr = {s: f.loc[:bundle["cutoff"]] for s, f in frames.items()}
+    out = {}
+    for h in R.HORIZONS:
+        d = R.frame(fr, h)
+        d = d[d["usable"]]
+        new = d[d["as_of_session"] >= np.sort(d["as_of_session"].unique())[-R.HOLD]]
+        sig = R.sigma(bundle[h]["model"], new[R.FEATS])
+        got = R.z_quantiles(new["r"], sig)
+        if not np.allclose(got, bundle[h]["z"], rtol=0, atol=Z_TOL):
+            raise ValueError(f"h={h}: the calibration block now gives {got}, the bundle holds {bundle[h]['z']}")
+        out[h] = z_levels(new["r"], sig)
+    return out
+
+
+def _increasing(x, n):
+    a = np.asarray(x, dtype=float)
+    if a.shape != (n,) or not np.isfinite(a).all() or not (np.diff(a) > 0).all():
+        raise ValueError(f"expected {n} increasing numbers, got {x}")
+    return [float(v) for v in a]
+
+
+def load_levels(path=LEVELS, bundle_path=R.BUNDLE, version=R.VERSION):
+    """{h: {"z", "band"}} when the file belongs to this very bundle, else None. Never raises: the push of the bands must
+    not depend on this file."""
+    try:
+        text = Path(path).read_text()
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        print(f"levels: WARNING {path} not used: {e}")
+        return None
+    try:
+        data = json.loads(text)
+        if data["model_version"] != version:
+            raise ValueError(f"it is for {data['model_version']}, not {version}")
+        if data["bundle_sha256"] != hashlib.sha256(Path(bundle_path).read_bytes()).hexdigest():
+            raise ValueError("it was made from another bundle")
+        return {h: {"z": _increasing(data["z"][str(h)], 3), "band": _increasing(data["band"][str(h)], 2)} for h in R.HORIZONS}
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"levels: WARNING {path} not used: {e!r}")
+        return None
+
+
+def _make(result_dir):
+    outcome = json.loads((Path(result_dir) / "result.json").read_text())["outcome"]
+    if outcome != "PASS":
+        raise SystemExit(f"levels.json is only made after a PASS, {result_dir} says {outcome}")
+    bundle = R.load_bundle()
+    z = live_levels(R.frames_of(build_panel_ragged(R.symbols_of(bundle))), bundle)
+    LEVELS.write_text(json.dumps({
+        "model_version": bundle["version"], "bundle_sha256": hashlib.sha256(R.BUNDLE.read_bytes()).hexdigest(),
+        "cutoff": bundle["cutoff"], "z": {str(h): z[h] for h in R.HORIZONS},
+        "band": {str(h): list(bundle[h]["z"]) for h in R.HORIZONS}}, indent=2) + "\n")
+    print(f"wrote {LEVELS}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="levels", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -111,9 +175,14 @@ def main(argv=None):
     for name in ("--snapshot", "--out-root", "--dataset-id", "--code-sha256"):
         e.add_argument(name, required=True)
     sub.add_parser("code-hash", help="print the code hash to write into the preregistration")
+    m = sub.add_parser("make", help="write levels.json from the live bundle, after a PASS")
+    m.add_argument("--result", required=True, help="the R16 run directory")
     a = ap.parse_args(argv)
     if a.cmd == "code-hash":
         print(code_sha256())
+        return
+    if a.cmd == "make":
+        _make(a.result)
         return
     d = run(a.snapshot, a.out_root, a.dataset_id, a.code_sha256)
     print(f"R16: {json.loads((d / 'result.json').read_text())['outcome']} -> {d}")

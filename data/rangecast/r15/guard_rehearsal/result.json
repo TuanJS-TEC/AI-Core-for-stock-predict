@@ -1,0 +1,90 @@
+{
+ "steps": [
+  {
+   "step": "copy",
+   "tables": {
+    "symbols": 30,
+    "market_batches": 13,
+    "forecast_ranges": 316,
+    "market_summary": 13,
+    "users": 4,
+    "user_alerts": 0,
+    "notification_channels": 0,
+    "notification_outbox": 0
+   }
+  },
+  {
+   "step": "1_v1_history_production_requested",
+   "state": "experimental",
+   "coverage": {
+    "2": {
+     "sessions": 8,
+     "rows": 120,
+     "coverage": 0.7166666666666667,
+     "first": "2026-11-12",
+     "last": "2026-11-26"
+    },
+    "5": {
+     "sessions": 5,
+     "rows": 75,
+     "coverage": 0.64,
+     "first": "2026-11-12",
+     "last": "2026-11-20"
+    }
+   },
+   "latch": true,
+   "alerts": 1,
+   "title": "Dải dự báo trở lại trạng thái thử nghiệm: độ phủ T+5 ngoài 70–90%",
+   "outbox": 0,
+   "pushed": 30,
+   "batch": {
+    "state": "experimental",
+    "rows": 30
+   }
+  },
+  {
+   "step": "2_latched",
+   "state": "experimental",
+   "pushed": 92,
+   "batch": {
+    "state": "experimental",
+    "rows": 46
+   },
+   "alerts": 1
+  },
+  {
+   "step": "3_cleared",
+   "record": "latch.cleared-2026-11-30T172735+0700.json",
+   "state": "production",
+   "pushed": 46,
+   "batch": {
+    "state": "production",
+    "rows": 46
+   }
+  },
+  {
+   "step": "4_mistyped_state",
+   "state": "experimental",
+   "pushed": 46,
+   "batch": {
+    "state": "experimental",
+    "rows": 46
+   }
+  },
+  {
+   "step": "cleanup",
+   "schema_dropped": true,
+   "public_unchanged": true,
+   "public": {
+    "symbols": 30,
+    "market_batches": 13,
+    "forecast_ranges": 316,
+    "market_summary": 13,
+    "users": 4,
+    "user_alerts": 0,
+    "notification_channels": 0,
+    "notification_outbox": 0
+   }
+  }
+ ]
+}

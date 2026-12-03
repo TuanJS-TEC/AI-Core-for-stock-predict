@@ -1,0 +1,32 @@
+{
+ "tripped_at": "2026-11-30T17:27:31+07:00",
+ "breach": [
+  5
+ ],
+ "bounds": [
+  0.7,
+  0.9
+ ],
+ "window": 20,
+ "coverage": {
+  "2": {
+   "sessions": 8,
+   "rows": 120,
+   "coverage": 0.7166666666666667,
+   "first": "2026-11-12",
+   "last": "2026-11-26"
+  },
+  "5": {
+   "sessions": 5,
+   "rows": 75,
+   "coverage": 0.64,
+   "first": "2026-11-12",
+   "last": "2026-11-20"
+  }
+ },
+ "cleared": {
+  "by": "rehearsal",
+  "reason": "rehearsal of R15 section 8.2",
+  "at": "2026-11-30T17:27:35+07:00"
+ }
+}

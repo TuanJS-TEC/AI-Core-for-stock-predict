@@ -1,0 +1,92 @@
+{
+ "made": "2026-11-30",
+ "repo": "AI_Core (worktree AI_Core, branch multimodal-decision)",
+ "documents": [
+  {
+   "path": "docs/reports/rangecast31_preregistration.md",
+   "commit": "78fea3daa3e87566438ba127d3938afb6fedf25a",
+   "sha256": "caedef4a0b1eb9fd7dbaab5bf0d4f6f330e60134d94fd23079cedafb135ae039"
+  },
+  {
+   "path": "docs/reports/rangecast31_report.md",
+   "commit": "78fea3daa3e87566438ba127d3938afb6fedf25a",
+   "sha256": "bfab33d861305906a72d931bd5638e9c07ff6a2e18d2dbb9e15fe5b11f73d329"
+  },
+  {
+   "path": "docs/reports/rangecast_guests_preregistration.md",
+   "commit": "78fea3daa3e87566438ba127d3938afb6fedf25a",
+   "sha256": "22d38f841f46e06704d2773456d9cddc6f72984153ebe1544475c43087e1690d"
+  },
+  {
+   "path": "docs/reports/rangecast_guests_report.md",
+   "commit": "78fea3daa3e87566438ba127d3938afb6fedf25a",
+   "sha256": "06645a3c2c29cb8f27764c43f9c2afc8fd7122f19df3f9fdeb8823b89895b817"
+  },
+  {
+   "path": "docs/reports/rangecast31_release_readiness.md",
+   "commit": "78fea3daa3e87566438ba127d3938afb6fedf25a",
+   "sha256": "ff0bfd35a521839b36466095323b1d887405fe9e2a7b46e318de9270652c7c02"
+  },
+  {
+   "path": "docs/reports/vn30_coverage_draft.md",
+   "commit": "78fea3daa3e87566438ba127d3938afb6fedf25a",
+   "sha256": "b9a06a04d523a939c99b47cfe17ba024c1bf09599eff80b548310725e7000634"
+  },
+  {
+   "path": "docs/superpowers/specs/2026-11-13-price-range-forecast-design.md",
+   "commit": "fe52fabe90c7ccedddf75b543aab3985f801e665",
+   "sha256": "be34c06d3b65f1bca0ae8566b52cbcbdf3125a7bad6afa17d1912b23675eb285"
+  }
+ ],
+ "files": [
+  {
+   "path": "data/rangecast/r15/lock/listing_vci_2026-11-30.csv",
+   "sha256": "f8585834798b23b59176461e3253ead2a17d07f9ec4a06a83fea0228331e4543"
+  },
+  {
+   "path": "data/rangecast/r15/lock/select_fresh.py",
+   "sha256": "f2c811107028d42c5ef1f5f6ebaf02cf0566a8a6c317c25736b70c1198500c48"
+  },
+  {
+   "path": "data/rangecast/r15/lock/select_fresh.json",
+   "sha256": "91ece6449fb124e40888f316b2f1c3321cb1bb4f07ec985149c588ef7c2b98e1"
+  },
+  {
+   "path": "data/rangecast/r15/lock/audit.md",
+   "sha256": "51a8dfbadc1e6e5f09c40c2996da0601d51278fd5a13f480cfafaa2429f7afb4"
+  },
+  {
+   "path": "data/rangecast/r15/lock/venv_freeze.txt",
+   "sha256": "29cb61d05dfc664df7cd583fba400fb9a5b0da6ffb98507c4ce63f7e7365941a"
+  },
+  {
+   "path": "data/rangecast/r15/lock/python_version.txt",
+   "sha256": "63990b3ee50c49ab28d70e29c0f967f0c71330e39243ffeb4d3a8d5878c8a978"
+  },
+  {
+   "path": "data/rangecast/r15/staging/manifest.json",
+   "sha256": "36fe4ad9c45818d664bc798a1ca0007dbfd32b7928c1732452e41c8770543100"
+  },
+  {
+   "path": "data/rangecast/r15/guests/snapshots/c7c6744aeac780cd/manifest.json",
+   "sha256": "707e7aff265ceea1a1e402ed3096417b5f0ff8e0437905ed3a4e35a7a5a59086"
+  },
+  {
+   "path": "data/rangecast/r13/staging/snapshots/b5bbfdba2138566c/manifest.json",
+   "sha256": "83275e483f64956ec05d5bc3a29959aaa29585331d5a9bbd77aac6b4b697fbf8"
+  },
+  {
+   "path": "data/rangecast/rangecast.joblib",
+   "sha256": "90918322d107d43e0408141bc9314c99100b630c57fcfe212dcf60236fd8ed7e"
+  },
+  {
+   "path": "data/rangecast/r13/candidate/rangecast-v2.joblib",
+   "sha256": "90918322d107d43e0408141bc9314c99100b630c57fcfe212dcf60236fd8ed7e"
+  }
+ ],
+ "worktree_r15": {
+  "branch": "r15-fresh",
+  "commit": "0c4c35d7c07f9f3b073d8b8e613654d529aa8a46",
+  "config/hose_holidays.csv": "31bdff4a239118caaa56de359a463d33ed8ecfd98fb0c5af7183286f351a045c"
+ }
+}

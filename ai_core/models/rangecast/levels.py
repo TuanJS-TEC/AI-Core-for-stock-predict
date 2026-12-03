@@ -15,7 +15,6 @@ import pandas as pd
 
 from ai_core import paths
 from ai_core.models.rangecast import rangecast as R
-from ai_core.models.rangecast.r13 import eligible_rows, folds, load_inputs
 from ai_core.prices.data import build_panel_ragged
 from ai_core.prices.splits import split_samples
 
@@ -23,6 +22,7 @@ P = (0.20, 0.50, 0.80)
 TOL = 0.03
 LEVELS = paths.RANGECAST / "levels.json"     # the live numbers; no file = nothing pushed (R16 must have passed to make it)
 Z_TOL = 1e-3                                 # recomputed band quantiles may differ from the bundle's by this much
+R16_CODE_SHA256 = "c749e87b29b1772f93a8b46bab10e9df99a3a1baa62ca8adab9e52d798bea000"     # the code R16 scored
 
 
 def z_levels(r, sig):
@@ -38,6 +38,7 @@ def level_pcts(sigma, z, lo_pct, hi_pct):
 def compute(frames, fold_list=None):
     """Per h and fold: fit on train + tune, the levels from calib, measured on the eval rows live predict would emit
     (the same split as rangecast.eval_fold). pooled counts over every row of every fold."""
+    from ai_core.models.rangecast.r13 import eligible_rows, folds     # not at module level: the live push imports us
     fold_list = folds() if fold_list is None else fold_list
     mask = R.emission_mask(frames)
     pooled, by_fold = [], []
@@ -88,6 +89,7 @@ def code_sha256():
 def run(snapshot_dir, out_root, dataset_id, code_sha):
     """Score R16 once. dataset_id and code_sha are the values locked in the preregistration: anything else is refused
     before scoring. Nothing is written until the numbers exist; SCORED is the first file of the run."""
+    from ai_core.models.rangecast.r13 import load_inputs
     out_root = Path(out_root)
     done = sorted(out_root.glob("*/SCORED"))
     if done:
@@ -149,20 +151,26 @@ def load_levels(path=LEVELS, bundle_path=R.BUNDLE, version=R.VERSION):
             raise ValueError(f"it is for {data['model_version']}, not {version}")
         if data["bundle_sha256"] != hashlib.sha256(Path(bundle_path).read_bytes()).hexdigest():
             raise ValueError("it was made from another bundle")
-        return {h: {"z": _increasing(data["z"][str(h)], 3), "band": _increasing(data["band"][str(h)], 2)} for h in R.HORIZONS}
-    except (OSError, ValueError, KeyError, TypeError) as e:
+        out = {h: {"z": _increasing(data["z"][str(h)], 3), "band": _increasing(data["band"][str(h)], 2)} for h in R.HORIZONS}
+        for h, v in out.items():
+            if not (v["band"][0] < v["z"][0] and v["z"][-1] < v["band"][1]):
+                raise ValueError(f"h={h}: the levels are not inside the band quantiles")
+        return out
+    except Exception as e:      # any broken content: the push must go on
         print(f"levels: WARNING {path} not used: {e!r}")
         return None
 
 
 def _make(result_dir):
-    outcome = json.loads((Path(result_dir) / "result.json").read_text())["outcome"]
-    if outcome != "PASS":
-        raise SystemExit(f"levels.json is only made after a PASS, {result_dir} says {outcome}")
+    result = json.loads((Path(result_dir) / "result.json").read_text())
+    if result["outcome"] != "PASS":
+        raise SystemExit(f"levels.json is only made after a PASS, {result_dir} says {result['outcome']}")
+    if result.get("code_sha256") != R16_CODE_SHA256:
+        raise SystemExit(f"{result_dir} is not the R16 run: its code_sha256 is not the one R16 locked")
     bundle = R.load_bundle()
     z = live_levels(R.frames_of(build_panel_ragged(R.symbols_of(bundle))), bundle)
     LEVELS.write_text(json.dumps({
-        "model_version": bundle["version"], "bundle_sha256": hashlib.sha256(R.BUNDLE.read_bytes()).hexdigest(),
+        "model_version": bundle["version"], "r16_run_id": result["run_id"], "bundle_sha256": hashlib.sha256(R.BUNDLE.read_bytes()).hexdigest(),
         "cutoff": bundle["cutoff"], "z": {str(h): z[h] for h in R.HORIZONS},
         "band": {str(h): list(bundle[h]["z"]) for h in R.HORIZONS}}, indent=2) + "\n")
     print(f"wrote {LEVELS}")

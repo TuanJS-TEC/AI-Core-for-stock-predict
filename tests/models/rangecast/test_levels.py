@@ -1,10 +1,14 @@
 import hashlib
 import json
+import subprocess
+import sys
 
 import numpy as np
 import pytest
 
+from ai_core import paths
 from ai_core.models.rangecast import levels as L
+from ai_core.models.rangecast import r13
 from ai_core.models.rangecast import rangecast as R
 from ai_core.prices.splits import Fold
 from tests.models.rangecast.test_rangecast import _many
@@ -51,7 +55,7 @@ def test_compute_takes_levels_from_calib_and_measures_on_eval():
 
 
 def test_run_is_locked_and_single_use(tmp_path, monkeypatch):
-    monkeypatch.setattr(L, "load_inputs", lambda d: ({}, "ds"))
+    monkeypatch.setattr(r13, "load_inputs", lambda d: ({}, "ds"))
     monkeypatch.setattr(L, "compute", lambda fr: {"pooled": _rows([0.2, 0.5, 0.8]), "by_fold": []})
     for ds, code in (("other", L.code_sha256()), ("ds", "other")):
         with pytest.raises(SystemExit):
@@ -79,7 +83,9 @@ def test_live_levels_use_the_bundle_calibration_and_refuse_moved_history():
 
 
 @pytest.mark.parametrize("change", [{"bundle_sha256": "x"}, {"model_version": "v0"}, {"z": {"2": [1, 0, -1], "5": [-1, 0, 1]}}, {"band": {"2": [-1.3, 1.2]}},
-                                    {"z": {"2": [-1, 0, 1]}}, "not json", None])
+                                    {"z": {"2": [-1, 0, 1]}}, "not json", None,
+                                    {"z": {"2": [-5, 0, 5], "5": [-5, 0, 5]}},                      # outside the band quantiles
+                                    {"z": {"2": [-1, 0, 10 ** 400], "5": [-1, 0, 1]}}, "[" * 100000])
 def test_load_levels_gives_nothing_unless_the_file_matches_the_bundle(tmp_path, change):
     bundle = tmp_path / "b.joblib"
     bundle.write_bytes(b"bundle")
@@ -99,3 +105,31 @@ def test_make_refuses_a_result_that_did_not_pass(tmp_path):
     (tmp_path / "result.json").write_text(json.dumps({"outcome": "FAIL"}))
     with pytest.raises(SystemExit, match="PASS"):
         L.main(["make", "--result", str(tmp_path)])
+
+
+def test_make_refuses_a_pass_of_another_experiment(tmp_path):
+    (tmp_path / "result.json").write_text(json.dumps({"outcome": "PASS", "run_id": "r13", "code_sha256": {"combined": "x"}}))
+    with pytest.raises(SystemExit, match="R16"):
+        L.main(["make", "--result", str(tmp_path)])
+
+
+def test_make_writes_levels_that_name_their_r16_run(tmp_path, monkeypatch):
+    fr = _many(10, 500)
+    b = R.train_bundle(fr)
+    bundle = tmp_path / "b.joblib"
+    bundle.write_bytes(b"bundle")
+    monkeypatch.setattr(R, "load_bundle", lambda path=None: b)
+    monkeypatch.setattr(R, "BUNDLE", bundle)
+    monkeypatch.setattr(R, "frames_of", lambda panel, real=R.frames_of: fr if panel is None else real(panel))
+    monkeypatch.setattr(L, "build_panel_ragged", lambda symbols: None)
+    monkeypatch.setattr(L, "LEVELS", tmp_path / "levels.json")
+    (tmp_path / "result.json").write_text(json.dumps({"outcome": "PASS", "run_id": "run-1", "code_sha256": L.R16_CODE_SHA256}))
+    L.main(["make", "--result", str(tmp_path)])
+    assert json.loads((tmp_path / "levels.json").read_text())["r16_run_id"] == "run-1"
+    assert L.load_levels(tmp_path / "levels.json", bundle) is not None
+
+
+def test_importing_levels_does_not_pull_the_research_runner():
+    """The live push imports levels: a break in r13 must not stop it."""
+    code = "import sys, ai_core.models.rangecast.levels; sys.exit('ai_core.models.rangecast.r13' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], cwd=paths.ROOT).returncode == 0

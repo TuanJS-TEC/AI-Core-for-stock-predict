@@ -26,6 +26,7 @@ data/prices_2018/
 data/prices_tcbs/
 data/rangecast/*/staging/
 data/rangecast/*/shadow/prices/
+data/rangecast/levels.json
 data/news/
 data/mmf/
 data/reference/

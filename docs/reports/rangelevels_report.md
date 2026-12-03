@@ -62,6 +62,9 @@ giai đoạn; **không** có nghĩa đúng ở từng giai đoạn thị trườ
   giảm nhẹ vẫn lệch âm ở mức 80%. Phân vị lấy từ khối trước đó cũng là một nguồn lệch.
 - **Mức 50% không nằm cố định ở một phía của giá đóng cửa:** qua 12 ô (h × fold), `z50` khi âm, khi bằng 0, khi dương. Việc ngày
   2026-12-03 mức 50% của bundle live thấp hơn giá đóng cửa là đặc điểm của khối calib hiện tại.
+- **`z50 = 0` (h=2, fold D, E, Fb) nghĩa là mức 50% đúng bằng giá đóng cửa**, do nhiều phiên giá không đổi. Khi mức nằm đúng chỗ
+  dồn đó, tỷ lệ "bằng hoặc thấp hơn" trên chính khối calib đã không dưới 50% và có thể cao hơn hẳn. Bundle live ngày 2026-12-03
+  có `z50` khác 0 (T+2 −0,21, T+5 −0,19).
 - Mức 20% và 80% nói "về lâu dài", không nói gì chắc cho một quý cụ thể. Giao diện phải ghi như vậy.
 
 ## Hạn chế

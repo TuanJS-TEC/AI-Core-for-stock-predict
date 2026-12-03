@@ -296,5 +296,5 @@ Expected: FAIL, `unexpected keyword argument 'levels'`
 ## Sau kế hoạch (cần chủ dự án đồng ý từng bước)
 
 1. Viết kế hoạch web trong `../StockSenseVN/docs`: migration thêm `forecast_ranges.level_pcts`, API, giao diện.
-2. Deploy: migration web → merge AI_Core (ngoài 15:00–16:00) → `levels make --result ...`. Quay lại: xóa `data/rangecast/levels.json`.
+2. Deploy: migration web → merge AI_Core (ngoài 15:00–16:00) → `levels make --result ...`. Quay lại: xóa `data/rangecast/levels.json`. Việc này chỉ dừng đẩy mức **mới**: mức đã đẩy vẫn nằm trong `forecast_ranges` (còn hiện khoảng 7 ngày), muốn gỡ phải ẩn ở web.
 3. Train lại bundle thì `levels.json` tự mất hiệu lực (sai hash); chạy lại `make`. Dòng của bundle cũ chưa kịp đẩy sẽ không có mức.

@@ -393,3 +393,55 @@ def test_push_ranges_still_pushes_when_the_column_is_not_a_number_array(pg, kind
     pg.execute(f"ALTER TABLE forecast_ranges ADD COLUMN level_pcts {kind}")
     assert push_ranges(sq_ranges([matched()]), pg, levels=LEVELS) == 1
     assert all_rows(pg, PCTS) == [("t5", None)]
+
+
+def test_push_ranges_writes_the_state_it_is_given_and_defaults_to_experimental(pg):
+    assert push_ranges(sq_ranges([rng()]), pg, state="production") == 1
+    assert one(pg, "SELECT state FROM market_batches") == ("production",)
+    pg.execute("DELETE FROM market_batches")
+    assert push_ranges(sq_ranges([rng()]), pg) == 1
+    assert one(pg, "SELECT state FROM market_batches") == ("experimental",)
+
+
+def test_push_ranges_refuses_a_state_the_web_does_not_know(pg):
+    with pytest.raises(ValueError):
+        push_ranges(sq_ranges([rng()]), pg, state="prod")
+    assert one(pg, "SELECT count(*) FROM market_batches") == (0,)
+
+
+def test_a_failing_guard_never_stops_the_push_and_falls_back_to_experimental(monkeypatch, capsys):
+    from ai_core.fusion import range_guard, stocksense
+
+    def broken(*a, **k):
+        raise FileNotFoundError("prices")
+    monkeypatch.setattr(range_guard, "guard", broken)
+    assert stocksense.batch_state(object()) == "experimental"
+    assert "guard failed" in capsys.readouterr().out
+    monkeypatch.setattr(range_guard, "guard", lambda pg, version: "production")
+    assert stocksense.batch_state(object()) == "production"
+
+
+def test_a_mistyped_requested_state_does_not_stop_the_push(monkeypatch, capsys):
+    from ai_core.fusion import stocksense
+    monkeypatch.setenv("RANGECAST_STATE", "prod")
+    assert stocksense.batch_state(object()) == "experimental"
+    assert "guard failed" in capsys.readouterr().out
+
+
+def test_main_passes_both_the_guard_state_and_the_live_levels_to_the_push(monkeypatch):
+    """range_guard and the price levels were added on separate branches: main() must hand both to push_ranges."""
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from ai_core.fusion import stocksense
+
+    pg = SimpleNamespace(execute=lambda *a: SimpleNamespace(fetchone=lambda: ("2026-11-12",)))
+    seen = {}
+    monkeypatch.setenv("STOCKSENSE_DATABASE_URL", "postgresql://x@127.0.0.1/x")
+    monkeypatch.setattr(stocksense, "connect", lambda url: nullcontext(pg))
+    monkeypatch.setattr(stocksense.storage, "connect", lambda: None)
+    monkeypatch.setattr(stocksense, "batch_state", lambda p: "production")
+    monkeypatch.setattr(stocksense, "load_levels", lambda: {"loaded": True})
+    monkeypatch.setattr(stocksense, "push_ranges", lambda sq, p, **kw: seen.update(kw) or 0)
+    stocksense.main()
+    assert seen["state"] == "production" and seen["levels"] == {"loaded": True}

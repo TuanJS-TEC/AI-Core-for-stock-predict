@@ -36,6 +36,7 @@ from ai_core.models.rangecast.rangecast import VERSION as RANGE_VERSION, band
 
 LABEL = {"LONG": "up", "AVOID": "down", "NO_TRADE": "hold"}
 SINCE_DAYS = 10   # the cron only pushes recent dates: older batches stay as StockSenseVN keeps them
+RANGE_STATES = ("experimental", "production")   # StockSenseVN shows the "mô hình thử nghiệm" note for the first
 
 
 def to_forecast(row) -> dict | None:
@@ -142,7 +143,8 @@ LEVEL_NOTES = {"other_calib": "stored without levels, their band is not the one 
                "clamped": "stored with a level cut at the band edge"}
 
 
-def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None, levels: dict | None = None) -> int:
+def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None, state: str = "experimental",
+                levels: dict | None = None) -> int:
     """Insert the range_forecast rows of `version` (base_date >= `since`) that StockSenseVN does not have yet into
     forecast_ranges (its migration 025); returns how many were inserted. Same rules as `push`: only analysis_enabled
     symbols, a batch only when a row lands in it, stored rows are never changed. The news snapshot (has_news,
@@ -150,7 +152,10 @@ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None, 
     news_status (see news_context, StockSenseVN migration 027) says whether it can be read at all. Nothing is written to
     `forecasts`: this model has no up/hold/down label.
     levels (levels.load_levels) fills forecast_ranges.level_pcts, the closes at probability 20/50/80% as returns on the
-    close; without it, or while StockSenseVN has no such number-array column, the push is the same as without levels."""
+    close; without it, or while StockSenseVN has no such number-array column, the push is the same as without levels.
+    `state` is set when a batch is created (range_guard decides it); a batch that already exists keeps its state."""
+    if state not in RANGE_STATES:
+        raise ValueError(f"state {state!r} is not one of {RANGE_STATES}")
     if levels and not pg.execute("""SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
                                     AND table_name = 'forecast_ranges' AND column_name = 'level_pcts'
                                     AND udt_name IN ('_float4', '_float8', '_numeric')""").fetchone():
@@ -174,9 +179,9 @@ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None, 
         with pg.transaction():
             (batch,) = pg.execute(
                 """INSERT INTO market_batches (data_date, batch_completed_at, model_version, state, source_status)
-                   VALUES (%s, now(), %s, 'experimental', 'ai_core')
+                   VALUES (%s, now(), %s, %s, 'ai_core')
                    ON CONFLICT (data_date, model_version) DO UPDATE SET batch_completed_at = market_batches.batch_completed_at
-                   RETURNING id""", (day, version)).fetchone()
+                   RETURNING id""", (day, version, state)).fetchone()
             added = 0
             for r in rows:
                 pcts, note = row_levels(r, levels[r["h"]]) if levels else (None, None)
@@ -206,6 +211,17 @@ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None, 
     return inserted
 
 
+def batch_state(pg) -> str:
+    """The coverage guard (R15 section 8.2) picks the state of a new batch: RANGECAST_STATE unless it tripped. A guard that
+    fails never stops the push: the batch is then 'experimental'."""
+    from . import range_guard
+    try:
+        return range_guard.guard(pg, RANGE_VERSION)
+    except Exception as e:                                           # noqa: BLE001, the forecasts matter more than the label
+        print(f"stocksense: range guard failed ({e!r}), pushing as experimental")
+        return "experimental"
+
+
 def connect(url: str):
     """Autocommit connection that fails fast: the pushes run inside live_update.sh's live.lock, so a hang would make
     every later live run skip."""
@@ -222,7 +238,9 @@ def main() -> None:
     with connect(url) as pg:
         # Since 2026-11-13 the web shows the price range and volatility level (rangecast), not the trend labels: `push`
         # (fusion_decision -> forecasts) is kept for a way back but no longer called.
-        n = push_ranges(storage.connect(), pg, since=str(date.today() - timedelta(days=SINCE_DAYS)), levels=load_levels())
+        state = batch_state(pg)
+        n = push_ranges(storage.connect(), pg, since=str(date.today() - timedelta(days=SINCE_DAYS)), state=state,
+                        levels=load_levels())
         (day,) = pg.execute("SELECT max(data_date)::text FROM market_batches WHERE model_version = %s", (RANGE_VERSION,)).fetchone()
     print(f"stocksense: {n} ranges inserted ({RANGE_VERSION}, newest batch {day})")
 

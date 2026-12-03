@@ -14,6 +14,9 @@ fi
 # STOCKSENSE_DATABASE_URL (git-ignored .env, chmod 600): where ai_core.fusion.stocksense pushes the board; unset = skip.
 # Read as plain text, never sourced: a '$' in the password would otherwise abort this whole script under set -u.
 [ -f .env ] && export STOCKSENSE_DATABASE_URL="$(sed -n 's/^STOCKSENSE_DATABASE_URL=//p' .env)"
+# RANGECAST_STATE: state of new rangecast batches (experimental | production; unset = experimental). Only the owner sets
+# production (R15 section 8.3); ai_core.fusion.range_guard still pushes experimental once its coverage latch has tripped.
+[ -f .env ] && export RANGECAST_STATE="$(sed -n 's/^RANGECAST_STATE=//p' .env)"
 CLI=".venv/bin/python -m ai_core.news.cli -v"
 dry() { [ -n "${LIVE_DRY:-}" ] && echo "$1"; }   # dry mode: print the step name and return 0, so the real command after || is skipped
 hm=$((10#$(now +%H%M)))

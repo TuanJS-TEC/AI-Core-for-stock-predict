@@ -48,3 +48,16 @@ def test_compute_takes_levels_from_calib_and_measures_on_eval():
     after = L.compute(fr, [fold])
     assert [r["z"] for r in after["by_fold"]] == pytest.approx([r["z"] for r in base["by_fold"]])
     assert [r["realized"] for r in after["pooled"]] != [r["realized"] for r in base["pooled"]]
+
+
+def test_run_is_locked_and_single_use(tmp_path, monkeypatch):
+    monkeypatch.setattr(L, "load_inputs", lambda d: ({}, "ds"))
+    monkeypatch.setattr(L, "compute", lambda fr: {"pooled": _rows([0.2, 0.5, 0.8]), "by_fold": []})
+    for ds, code in (("other", L.code_sha256()), ("ds", "other")):
+        with pytest.raises(SystemExit):
+            L.run("snap", tmp_path, ds, code)
+    assert not list(tmp_path.iterdir())
+    d = L.run("snap", tmp_path, "ds", L.code_sha256())
+    assert (d / "SCORED").exists() and json.loads((d / "result.json").read_text())["outcome"] == "PASS"
+    with pytest.raises(SystemExit, match="already scored"):
+        L.run("snap", tmp_path, "ds", L.code_sha256())

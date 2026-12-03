@@ -120,13 +120,21 @@ def pinball(y, q, tau):
     return np.maximum(tau * d, (tau - 1) * d)
 
 
-def risk_level(sig_hist):
-    """Level of the last value against the (up to RISK_WINDOW - 1) values before it; too little history reads as normal."""
+def sigma_percentile(sig_hist):
+    """Percentile (0-100) of the last value among the (up to RISK_WINDOW - 1) finite values before it; None with fewer
+    than RISK_MIN - 1 of them. Stored as range_forecast.sigma_pct and cut by risk_level."""
     past = np.asarray(sig_hist, dtype=float)[-RISK_WINDOW:-1]
     past = past[np.isfinite(past)]
     if len(past) < RISK_MIN - 1:
+        return None
+    return float(100 * (past < sig_hist[-1]).mean())
+
+
+def risk_level(sig_hist):
+    """Level of the last value against the (up to RISK_WINDOW - 1) values before it; too little history reads as normal."""
+    pct = sigma_percentile(sig_hist)
+    if pct is None:
         return "normal"
-    pct = 100 * (past < sig_hist[-1]).mean()
     return "high" if pct >= RISK_HIGH else "low" if pct <= RISK_LOW else "normal"
 
 
@@ -309,14 +317,14 @@ def predict_rows(fr, bundle, created_at=None):
             sig = sigma(bundle[h]["model"], hist[FEATS])
             lo, hi = band(sig[-1:], bundle[h]["z"], h, limit_of(s))
             out.append((s, str(pd.Timestamp(base).date()), h, float(f["close"].iloc[-1]), float(np.expm1(lo[0])), float(np.expm1(hi[0])),
-                        float(sig[-1]), risk_level(sig), VERSION, created_at))
+                        float(sig[-1]), risk_level(sig), VERSION, created_at, sigma_percentile(sig)))
     return out
 
 
 def write_rows(c, rows):
     """Insert the rows not stored yet (a stored forecast is never rewritten); returns how many were added."""
     n = c.total_changes
-    c.executemany("INSERT OR IGNORE INTO range_forecast VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+    c.executemany("INSERT OR IGNORE INTO range_forecast VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
     c.commit()
     return c.total_changes - n
 

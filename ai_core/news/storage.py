@@ -52,8 +52,10 @@ def connect(path=DB_PATH) -> sqlite3.Connection:
                  symbol TEXT NOT NULL, base_date TEXT NOT NULL, h INTEGER NOT NULL, close REAL NOT NULL,
                  lo_pct REAL NOT NULL, hi_pct REAL NOT NULL, sigma REAL NOT NULL,
                  risk_level TEXT NOT NULL CHECK (risk_level IN ('low','normal','high')),
-                 model_version TEXT NOT NULL, created_at TEXT NOT NULL,
+                 model_version TEXT NOT NULL, created_at TEXT NOT NULL, sigma_pct REAL,
                  PRIMARY KEY (symbol, base_date, h, model_version))""")
+    if "sigma_pct" not in [r[1] for r in c.execute("PRAGMA table_info(range_forecast)")]:
+        c.execute("ALTER TABLE range_forecast ADD COLUMN sigma_pct REAL")   # databases made before sigma_pct
     return c
 
 

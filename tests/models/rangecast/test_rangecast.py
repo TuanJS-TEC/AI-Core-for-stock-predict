@@ -120,7 +120,7 @@ def test_predict_uses_the_newest_stored_session_and_never_rewrites_an_older_one(
     assert R.write_rows(c, R.predict_rows(fr, b)) == 6
     stored = [tuple(r) for r in c.execute("SELECT * FROM range_forecast WHERE base_date = ? ORDER BY symbol, h", (first[0][1],))]
     assert stored == sorted(first, key=lambda r: (r[0], r[2]))
-    for sym, base, h, close, lo, hi, sig, level, version, _ in first:
+    for sym, base, h, close, lo, hi, sig, level, version, _, _pct in first:
         assert lo < 0 < hi and level in ("low", "normal", "high") and version == R.VERSION
         assert close == pytest.approx(fr[sym]["close"].iloc[419])
 
@@ -343,3 +343,18 @@ def test_train_31_requires_a_new_out_path(tmp_path, monkeypatch):
     assert old.read_text() == "keep"
     R.main(["train", "--universe", "31", "--out", str(tmp_path / "new.joblib")])
     assert (tmp_path / "new.joblib").exists() and not live.exists()
+
+
+def test_sigma_percentile_matches_risk_level_cuts():
+    hist = list(range(1, 101)) + [50.5]            # 50 of the 100 previous values are below 50.5
+    assert R.sigma_percentile(hist) == 50.0
+    assert R.risk_level(hist) == "normal"
+    assert R.sigma_percentile([1.0] * 10) is None   # under RISK_MIN - 1 past values
+    assert R.risk_level([1.0] * 10) == "normal"
+
+
+def test_predict_rows_carry_sigma_pct():
+    fr = _frames(n=421)                             # same helpers as test_predict_uses_the_newest_stored_session...
+    rows = R.predict_rows(fr, R.train_bundle(_cut(fr, 400)))
+    assert rows and all(len(r) == 11 for r in rows)
+    assert all(r[10] is None or 0 <= r[10] <= 100 for r in rows)

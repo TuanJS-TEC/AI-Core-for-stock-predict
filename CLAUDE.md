@@ -67,11 +67,15 @@ StockSenseVN (web app, sibling repo `../StockSenseVN`, Node 22 + PostgreSQL) sho
 shows the volatility level and price range instead of up/hold/down; `fusion_decision` (decision-v1-trend) is no longer pushed
 (`stocksense.push` is kept, unused). The connection string is `STOCKSENSE_DATABASE_URL` in the git-ignored `.env`
 at the repo root; unset means skip.
-Net flows and interbank rates (`ai_core/fusion/stocksense_flows.py`, chained after the 15:40 Finhay cron): upsert the last 45
+Net flows and interbank rates (`ai_core/fusion/stocksense_flows.py`, chained after the 15:40 Finhay cron, whose line exports
+`STOCKSENSE_DATABASE_URL` from `.env` the way `live_update.sh` does; without it the push prints "not set, skip"): upsert the last 45
 days of `data/finhay/netflows.parquet` (symbols StockSenseVN has) into its `investor_netflows` and the last 400 days of
 `interbank_vn.parquet` into `interbank_rates` (its migrations 036, 037); upserts because Finhay revises recent days.
 `range_forecast.sigma_pct` (the percentile `risk_level` cuts, `rangecast.sigma_percentile`) goes to `forecast_ranges.sigma_pct`
 (migration 035) when that column exists; rows stored before it stay NULL.
+2026-12-03: `sigma_percentile` was split out of `rangecast.risk_level` (same expression, same bands and levels), which changes
+the bytes of `rangecast.py` that R13/R14/R15 lock by hash: keep the shadow worktree `../AI_Core-r13` where it is, and any rerun
+of those locked runners from this checkout is refused by design.
 Since 2026-11-26 (StockSenseVN migration 027, needed by this code): `push_ranges` stores `news_status` (`ok` | `unsupported`
 = symbol outside `fusion.config.UNIVERSE` | `unavailable` = snapshot missing or no scored article in the 24 h before the
 cutoff) and only `ok` carries news; `stocksense_news` sets `symbols.news_tracked` from `config/companies.csv`. The web API

@@ -47,7 +47,8 @@ Price levels (`levels.py`, R16, run once 2026-12-03: `docs/reports/rangelevels_r
 closes at probability 20/50/80% ("at or below"). PASS is pooled over 6 folds only; single quarters miss by up to 14 points,
 so the web must present them as long-run shares. `levels make --result <run dir>` writes `data/rangecast/levels.json` (the
 switch: without it, or after a retrain, nothing changes); `stocksense.push_ranges` then fills `forecast_ranges.level_pcts`
-(a StockSenseVN column, nullable; skipped while it does not exist). Deleting `levels.json` stops new levels only; pushed ones stay.
+(a StockSenseVN column, nullable; skipped while it does not exist). Deleting `levels.json` stops new levels only; pushed ones stay. Symbols outside UNIVERSE31 (guests, off while
+`RANGE_GUESTS` is empty) never get levels: R16 did not check them.
 **Live is `rangecast-v2` since 2026-11-28** (31 symbols in `data/prices`, the web shows 23; owner approved a 4-session shadow
 instead of 10-15). R13 passed on the development region only, not an independent confirmation
 (`docs/reports/rangecast31_report.md`, do not rerun). v2 needs 28/31 symbols or nobody gets a row. Switch record, log,

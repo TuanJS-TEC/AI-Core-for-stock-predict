@@ -17,7 +17,7 @@ from ai_core import paths
 from ai_core.models.mmf import config as MC
 from ai_core.models.mmf.evaluate import paired_diff
 from ai_core.prices import config as PC
-from ai_core.prices.data import build_panel, build_panel_ragged
+from ai_core.prices.data import build_panel, build_panel_ragged, load_ohlcv
 from ai_core.prices.labels import make_mag_labels
 from ai_core.prices.splits import Fold, folds_from_config, split_samples
 from ai_core.prices.validation import load_holidays
@@ -27,6 +27,7 @@ HAR = ["har_rv_d", "har_rv_w", "har_rv_m", "har_pk_d", "har_pk_w", "har_pk_m", "
 FEATS = HAR + [c + "_mkt" for c in HAR]
 Q = (0.10, 0.90)
 LIMIT = 0.07                         # HOSE daily price limit
+HNX_LIMIT = 0.10
 EPS = 1e-8
 RISK_WINDOW = 250; RISK_MIN = 60; RISK_HIGH = 70; RISK_LOW = 30
 KEY = ["symbol", "as_of_session"]
@@ -45,11 +46,25 @@ def _har_raw(f):
     return out.replace([np.inf, -np.inf], np.nan)
 
 
-def features(frames):
+def limit_of(symbol):
+    return HNX_LIMIT if symbol in PC.HNX else LIMIT
+
+
+def ret_band_of(symbol):
+    """A one-session move above this flags a re-based price (seam). Labels and emission both read it from here."""
+    return PC.HNX_RET_BAND if symbol in PC.HNX else PC.SYNC_RET_BAND
+
+
+def features(frames, market=None):
     """{symbol: OHLC frame on the calendar} -> FEATS indexed (symbol, as_of_session): raw HAR terms and, per session,
-    their mean over the symbols with a value (the common level of the market)."""
+    their mean over the symbols with a value (the common level of the market). market = the symbols in that mean
+    (None: all of them); the others are guests, which read it without being part of it."""
     raw = pd.concat({s: _har_raw(f) for s, f in frames.items()}, names=KEY)
-    mkt = raw.groupby(level="as_of_session").transform("mean")
+    src = raw
+    if market is not None:
+        src = raw.copy()
+        src.loc[~raw.index.get_level_values("symbol").isin(market)] = np.nan
+    mkt = src.groupby(level="as_of_session").transform("mean")
     return raw.join(mkt.add_suffix("_mkt"))[FEATS]
 
 
@@ -58,9 +73,9 @@ def min_contributors(n):
     return -(-MIN_MKT_TENTHS * n // 10)
 
 
-def contributors(frames):
-    """Per session, the number of symbols with all HAR terms finite: those that make the *_mkt features."""
-    raw = pd.concat({s: _har_raw(f) for s, f in frames.items()}, names=KEY)
+def contributors(frames, market=None):
+    """Per session, the number of symbols with all HAR terms finite: those that make the *_mkt features (see features)."""
+    raw = pd.concat({s: _har_raw(f) for s, f in frames.items() if market is None or s in market}, names=KEY)
     return raw[HAR].notna().all(axis=1).groupby(level="as_of_session").sum()
 
 
@@ -68,7 +83,7 @@ def targets(frames, h):
     """r (h-session log return), status and label_end_date of the mag label rows, logrv = ln(sum of the h daily r^2 after t)."""
     # one symbol per call: the cross-sectional rules of make_mag_labels (one missing close voids the session for every
     # symbol, the median) belong to mmf; only r, status and label_end_date are used here, and they are per symbol.
-    lab = pd.concat({s: make_mag_labels({s: f}, h)[s] for s, f in frames.items()}, names=KEY)
+    lab = pd.concat({s: make_mag_labels({s: f}, h, band=ret_band_of(s))[s] for s, f in frames.items()}, names=KEY)
     rv = pd.concat({s: (np.log(f["close"] / f["close"].shift(1)) ** 2).rolling(h, min_periods=h).sum().shift(-h) for s, f in frames.items()}, names=KEY)
     return pd.DataFrame({"r": lab["realized_return"].astype(float), "status": lab["status"].astype(str),
                          "label_end_date": lab["label_end_date"], "logrv": np.log(rv + EPS)})
@@ -92,11 +107,11 @@ def z_quantiles(r, sig):
     return float(np.quantile(z, Q[0])), float(np.quantile(z, Q[1]))
 
 
-def band(sig, z, h):
+def band(sig, z, h, limit=LIMIT):
     """(lo, hi) log-return bounds, kept on their own side of 0 and inside the limit compounded over h sessions."""
     sig = np.asarray(sig, dtype=float)
-    lo = np.clip(min(z[0], -EPS) * sig, h * np.log(1 - LIMIT), -EPS)
-    hi = np.clip(max(z[1], EPS) * sig, EPS, h * np.log(1 + LIMIT))
+    lo = np.clip(min(z[0], -EPS) * sig, h * np.log(1 - limit), -EPS)
+    hi = np.clip(max(z[1], EPS) * sig, EPS, h * np.log(1 + limit))
     return lo, hi
 
 
@@ -244,16 +259,16 @@ def symbols_of(bundle):
     return bundle.get("symbols", PC.TICKERS)
 
 
-def emission_mask(frames):
+def emission_mask(frames, market=None):
     """(symbol, as_of_session) -> emit, reason: whether live predict gives a row for that session, from data up to it.
     The single emission policy of predict_rows and of the R13 scoring. reason is "" or, first match: low_contributors,
     har_window_incomplete, seam (a daily move above the sync band in the last SEAM_SESSIONS sessions)."""
-    x = features(frames)
-    low = contributors(frames) < min_contributors(len(frames))
+    x = features(frames, market)
+    low = contributors(frames, market) < min_contributors(len(frames if market is None else market))
     out = {}
     for s, f in frames.items():
         finite = np.isfinite(x.loc[s].to_numpy(dtype=float)).all(axis=1)
-        jump = (f["close"].pct_change(fill_method=None).abs() > PC.SYNC_RET_BAND).astype(float)
+        jump = (f["close"].pct_change(fill_method=None).abs() > ret_band_of(s)).astype(float)
         seam = jump.rolling(SEAM_SESSIONS, min_periods=1).max().to_numpy() > 0
         reason = np.select([low.reindex(f.index).to_numpy(dtype=bool), ~finite, seam],
                            ["low_contributors", "har_window_incomplete", "seam"], default="")
@@ -261,13 +276,28 @@ def emission_mask(frames):
     return pd.concat(out, names=KEY)
 
 
+def attach_guests(frames, guests, stock_dir=None):
+    """frames plus the guests, each put on the host calendar, so a guest can neither add a session nor shift one.
+    A guest whose prices cannot be read is reported and left out: it never costs the hosts their forecast."""
+    index = next(iter(frames.values())).index
+    out = dict(frames)
+    for s in guests:
+        try:
+            f = load_ohlcv(s, stock_dir)[[*PC.PRICE_COLS, PC.VOLUME_COL]].astype(np.float64)
+            out[s] = f.reindex(index).rename_axis("session_date")
+        except Exception as e:
+            print(f"rangecast: no row for guest {s}: {e!r}")
+    return out
+
+
 def predict_rows(fr, bundle, created_at=None):
     """range_forecast tuples for the newest session of the frames, for the symbols emission_mask lets through: a symbol
     whose HAR window is incomplete or holds a re-based move gets no row, and below the market share nobody does."""
     from datetime import datetime, timezone
     created_at = created_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
-    x = features(fr)
-    mask = emission_mask(fr)
+    market = bundle.get("symbols")                       # frames outside the bundle's symbols are guests
+    x = features(fr, market)
+    mask = emission_mask(fr, market)
     out = []
     for s, f in fr.items():
         base = f.index[-1]
@@ -277,7 +307,7 @@ def predict_rows(fr, bundle, created_at=None):
         hist = mine[np.isfinite(mine.to_numpy(dtype=float)).all(axis=1)].tail(RISK_WINDOW)
         for h in HORIZONS:
             sig = sigma(bundle[h]["model"], hist[FEATS])
-            lo, hi = band(sig[-1:], bundle[h]["z"], h)
+            lo, hi = band(sig[-1:], bundle[h]["z"], h, limit_of(s))
             out.append((s, str(pd.Timestamp(base).date()), h, float(f["close"].iloc[-1]), float(np.expm1(lo[0])), float(np.expm1(hi[0])),
                         float(sig[-1]), risk_level(sig), VERSION, created_at))
     return out
@@ -305,15 +335,19 @@ def _predict(a):
              else build_panel(stock_dir=a.stock_dir))
     fr = frames_of(panel)                                    # default stock_dir: the live price store
     base = next(iter(fr.values())).index[-1]
-    n, need = int(contributors(fr).loc[base]), min_contributors(len(fr))
-    print(f"rangecast: base {base.date()}, {n}/{len(fr)} symbols contribute to *_mkt (need {need})")
+    market = bundle.get("symbols")
+    hosts = len(fr if market is None else market)
+    n, need = int(contributors(fr, market).loc[base]), min_contributors(hosts)
+    print(f"rangecast: base {base.date()}, {n}/{hosts} symbols contribute to *_mkt (need {need})")
+    if market is not None:
+        fr = attach_guests(fr, PC.RANGE_GUESTS, a.stock_dir)
     expected = expected_session(pd.Timestamp.now(), load_holidays())
     if np.datetime64(base.date(), "D") < expected:
         print(f"rangecast: WARNING newest stored session {base.date()} is older than the last closed session {expected}")
     if n < need:
-        raise SystemExit(f"rangecast: only {n}/{len(fr)} symbols have the newest session's HAR window, no forecast")
+        raise SystemExit(f"rangecast: only {n}/{hosts} symbols have the newest session's HAR window, no forecast")
     rows = predict_rows(fr, bundle)
-    today = emission_mask(fr).xs(base, level="as_of_session")
+    today = emission_mask(fr, market).xs(base, level="as_of_session")
     for s, reason in today.loc[~today["emit"], "reason"].items():
         print(f"rangecast: no row for {s}: {reason}")
     added = write_rows(storage.connect(a.db) if a.db else storage.connect(), rows)

@@ -33,6 +33,7 @@ from . import config as C
 from .news_snapshot import NLP_MODEL, VERSION as NEWS_VERSION
 from ai_core.models.rangecast.levels import level_pcts, load_levels
 from ai_core.models.rangecast.rangecast import VERSION as RANGE_VERSION, band
+from ai_core.prices.config import UNIVERSE31
 
 LABEL = {"LONG": "up", "AVOID": "down", "NO_TRADE": "hold"}
 SINCE_DAYS = 10   # the cron only pushes recent dates: older batches stay as StockSenseVN keeps them
@@ -130,7 +131,10 @@ def news_context(sq, r) -> tuple:
 def row_levels(r, entry) -> tuple:
     """(level_pcts, note) for one range row and the levels.json entry of its horizon. No levels ("other_calib") when the
     entry's band quantiles do not give the stored band: the row comes from another bundle. "clamped" = the band cut at
-    least one level, which within one calibration only the exchange limit can cause."""
+    least one level, which within one calibration only the exchange limit can cause. "guest" = R16 did not check the
+    symbol (rangecast.attach_guests): no levels."""
+    if r["symbol"] not in UNIVERSE31:
+        return None, "guest"
     lo, hi = band(np.array([r["sigma"]]), entry["band"], r["h"])
     if not np.allclose(np.expm1([lo[0], hi[0]]), [r["lo_pct"], r["hi_pct"]], rtol=0, atol=1e-6):
         return None, "other_calib"
@@ -140,6 +144,7 @@ def row_levels(r, entry) -> tuple:
 
 
 LEVEL_NOTES = {"other_calib": "stored without levels, their band is not the one of levels.json",
+               "guest": "stored without levels, R16 did not check symbols outside UNIVERSE31",
                "clamped": "stored with a level cut at the band edge"}
 
 

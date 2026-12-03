@@ -18,6 +18,11 @@ TICKERS = ["FPT", "VNM", "STB", "ACB", "SSI", "VIC", "HPG", "VCB", "MSN", "MBB",
 # pooled31 của docs/superpowers/specs/2026-11-16-volcast-expansion-contract.md (rangecast R13); KHÔNG phải danh mục VN30 chính thức
 UNIVERSE31 = ("ACB BCM BID BVH CTG FPT GAS GVR HDB HPG MBB MSN MWG NVL PLX POW SAB SHB SSB SSI STB TCB TPB VCB VHM VIB VIC "
               "VJC VNM VPB VRE").split()
+# rangecast guests: web symbols outside UNIVERSE31. They are forecast with the 31-symbol bundle and take no part in *_mkt.
+GUEST_CANDIDATES = "DGC IDC KDH PNJ PVS REE SHS".split()
+RANGE_GUESTS = ()                           # guests live predict serves; empty until R14 PASS, then shadow, then owner approval
+HNX = ("IDC", "PVS", "SHS")                 # daily price limit 10% (HOSE: 7%)
+HNX_RET_BAND = 0.102                        # SYNC_RET_BAND for HNX, in rangecast (labels and emission; sync.py not yet)
 
 TIME_COL = "time"                           # cột thời gian, một dòng mỗi phiên giao dịch
 PRICE_COLS = ("open", "high", "low", "close")

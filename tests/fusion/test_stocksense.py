@@ -366,6 +366,14 @@ def test_push_ranges_gives_no_levels_to_a_row_of_another_calibration(pg, capsys)
     assert "WARNING" in capsys.readouterr().out
 
 
+def test_push_ranges_gives_no_levels_to_a_symbol_r16_did_not_check(pg, capsys):
+    """A guest row can reproduce its band exactly; R16 scored the 31 symbols of UNIVERSE31 only."""
+    assert push_ranges(sq_ranges([matched(symbol="KDH"), matched()]), pg, levels=LEVELS) == 2
+    got = dict(pg.execute("SELECT symbol, level_pcts IS NOT NULL FROM forecast_ranges").fetchall())
+    assert got == {"KDH": False, "FPT": True}
+    assert "WARNING" in capsys.readouterr().out
+
+
 def test_push_ranges_warns_when_the_clamp_changes_a_level(pg, capsys):
     sq = sq_ranges([matched(sigma=0.5)])                                # band cut at the exchange limit on both sides
     assert push_ranges(sq, pg, levels=LEVELS) == 1

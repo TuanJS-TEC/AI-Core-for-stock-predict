@@ -1,8 +1,10 @@
 import os
 
+import numpy as np
 import pytest
 
 from ai_core.fusion.stocksense import push, to_forecast
+from ai_core.models.rangecast.rangecast import band
 from ai_core.news import storage
 
 VERSION = "decision-v1-trend"
@@ -82,6 +84,7 @@ CREATE TABLE forecast_ranges (
   created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (batch_id, symbol, horizon));
 ALTER TABLE market_summary ADD COLUMN vol_low integer NOT NULL DEFAULT 0, ADD COLUMN vol_normal integer NOT NULL DEFAULT 0,
   ADD COLUMN vol_high integer NOT NULL DEFAULT 0;
+ALTER TABLE forecast_ranges ADD COLUMN level_pcts real[];
 INSERT INTO symbols VALUES ('FPT', true), ('BID', false), ('VNM', true), ('KDH', true);
 """
 
@@ -325,3 +328,49 @@ def test_push_ranges_since_and_other_versions(pg):
     sq = sq_ranges([rng(base_date="2026-11-01"), rng(base_date="2026-11-12"), rng(symbol="VNM", model_version="rangecast-v0")])
     assert push_ranges(sq, pg, since="2026-11-10") == 1
     assert all_rows(pg, "SELECT data_date::text FROM market_batches") == [("2026-11-12",)]
+
+
+# --- price levels (R16): StockSenseVN column forecast_ranges.level_pcts ----------------------------------------------
+BAND_Z = (-1.3, 1.2)
+LEVELS = {2: {"z": [-1.0, -0.2, 0.9], "band": list(BAND_Z)}, 5: {"z": [-0.9, -0.3, 0.8], "band": list(BAND_Z)}}
+PCTS = "SELECT horizon, level_pcts FROM forecast_ranges ORDER BY horizon"
+
+
+def matched(h=5, sigma=0.03, **kw):
+    """A range row exactly as predict_rows writes it for a bundle with BAND_Z."""
+    lo, hi = band(np.array([sigma]), BAND_Z, h)
+    return rng(h=h, sigma=sigma, lo_pct=float(np.expm1(lo[0])), hi_pct=float(np.expm1(hi[0])), **kw)
+
+
+def test_push_ranges_stores_the_levels_of_the_row(pg, capsys):
+    assert push_ranges(sq_ranges([matched(h=2), matched(h=5)]), pg, levels=LEVELS) == 2
+    got = dict(all_rows(pg, PCTS))
+    for h in (2, 5):
+        assert got[f"t{h}"] == pytest.approx(np.expm1(0.03 * np.array(LEVELS[h]["z"])), abs=1e-6)
+    assert "WARNING" not in capsys.readouterr().out
+
+
+def test_push_ranges_gives_no_levels_to_a_row_of_another_calibration(pg, capsys):
+    assert push_ranges(sq_ranges([rng()]), pg, levels=LEVELS) == 1      # its band is not BAND_Z * sigma
+    assert all_rows(pg, PCTS) == [("t5", None)]
+    assert "WARNING" in capsys.readouterr().out
+
+
+def test_push_ranges_warns_when_the_clamp_changes_a_level(pg, capsys):
+    sq = sq_ranges([matched(sigma=0.5)])                                # band cut at the exchange limit on both sides
+    assert push_ranges(sq, pg, levels=LEVELS) == 1
+    want = [np.expm1(5 * np.log(0.93)), np.expm1(-0.15), np.expm1(5 * np.log(1.07))]
+    assert all_rows(pg, PCTS)[0][1] == pytest.approx(want, abs=1e-6)
+    assert "WARNING" in capsys.readouterr().out
+    push_ranges(sq, pg, levels=LEVELS)                                  # already stored: no repeated warning
+    assert "WARNING" not in capsys.readouterr().out
+
+
+def test_push_ranges_without_levels_leaves_them_null(pg):
+    assert push_ranges(sq_ranges([rng()]), pg) == 1
+    assert all_rows(pg, PCTS) == [("t5", None)]
+
+
+def test_push_ranges_still_pushes_before_the_web_migration(pg):
+    pg.execute("ALTER TABLE forecast_ranges DROP COLUMN level_pcts")
+    assert push_ranges(sq_ranges([matched()]), pg, levels=LEVELS) == 1

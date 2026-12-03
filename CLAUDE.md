@@ -38,6 +38,11 @@ rangecast (`ai_core/models/rangecast`, `.venv`, no torch): 80% price band + vola
 regression; `eval` (R11, run once 2026-11-13: `docs/reports/rangecast_report.md`, do not rerun variants), `train` (bundle
 `data/rangecast/rangecast.joblib`, fit on `data/prices`), `predict` (SQLite `range_forecast`, rows never rewritten; cron step
 in `jobs/live_update.sh` after volcast).
+Price levels (`levels.py`, R16, run once 2026-12-03: `docs/reports/rangelevels_report.md`, do not rerun variants): the
+closes at probability 20/50/80% ("at or below"). PASS is pooled over 6 folds only; single quarters miss by up to 14 points,
+so the web must present them as long-run shares. `levels make --result <run dir>` writes `data/rangecast/levels.json` (the
+switch: without it, or after a retrain, nothing changes); `stocksense.push_ranges` then fills `forecast_ranges.level_pcts`
+(a StockSenseVN column, nullable; skipped while it does not exist).
 **Live is `rangecast-v2` since 2026-11-28** (31 symbols in `data/prices`, the web shows 23; owner approved a 4-session shadow
 instead of 10-15). R13 passed on the development region only, not an independent confirmation
 (`docs/reports/rangecast31_report.md`, do not rerun). v2 needs 28/31 symbols or nobody gets a row. Switch record, log,

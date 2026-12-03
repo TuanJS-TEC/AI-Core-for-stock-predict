@@ -24,11 +24,14 @@ import os
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
+import numpy as np
+
 from ai_core.news import storage
 from ai_core.models.volcast.trial_forecast import CLOSE_UTC
 from . import config as C
 from .live import NLP_MODEL, VERSION
-from ai_core.models.rangecast.rangecast import VERSION as RANGE_VERSION
+from ai_core.models.rangecast.levels import level_pcts, load_levels
+from ai_core.models.rangecast.rangecast import VERSION as RANGE_VERSION, band
 
 LABEL = {"LONG": "up", "AVOID": "down", "NO_TRADE": "hold"}
 SINCE_DAYS = 10   # the cron only pushes recent dates: older batches stay as StockSenseVN keeps them
@@ -122,16 +125,39 @@ def news_context(sq, r) -> tuple:
     return "ok", bool(r["has_news"]), r["sentiment_mean_24h"], json.loads(r["risk_flags"] or "[]")
 
 
-def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None) -> int:
+def row_levels(r, entry) -> tuple:
+    """(level_pcts, note) for one range row and the levels.json entry of its horizon. No levels ("other_calib") when the
+    entry's band quantiles do not give the stored band: the row comes from another bundle. "clamped" = the band cut at
+    least one level, which within one calibration only the exchange limit can cause."""
+    lo, hi = band(np.array([r["sigma"]]), entry["band"], r["h"])
+    if not np.allclose(np.expm1([lo[0], hi[0]]), [r["lo_pct"], r["hi_pct"]], rtol=0, atol=1e-6):
+        return None, "other_calib"
+    pcts = level_pcts([r["sigma"]], entry["z"], [r["lo_pct"]], [r["hi_pct"]])[0]
+    raw = np.expm1(r["sigma"] * np.asarray(entry["z"]))
+    return [round(float(v), 6) for v in pcts], None if np.allclose(pcts, raw, rtol=0, atol=1e-12) else "clamped"
+
+
+LEVEL_NOTES = {"other_calib": "stored without levels, their band is not the one of levels.json",
+               "clamped": "stored with a level cut at the band edge"}
+
+
+def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None, levels: dict | None = None) -> int:
     """Insert the range_forecast rows of `version` (base_date >= `since`) that StockSenseVN does not have yet into
     forecast_ranges (its migration 025); returns how many were inserted. Same rules as `push`: only analysis_enabled
     symbols, a batch only when a row lands in it, stored rows are never changed. The news snapshot (has_news,
     sentiment_mean_24h, risk_flags) is the one fusion.live stored for the same symbol, session and horizon;
     news_status (see news_context, StockSenseVN migration 027) says whether it can be read at all. Nothing is written to
-    `forecasts`: this model has no up/hold/down label."""
+    `forecasts`: this model has no up/hold/down label.
+    levels (levels.load_levels) fills forecast_ranges.level_pcts, the closes at probability 20/50/80% as returns on the
+    close; without it, or before StockSenseVN has the column, the push is the same as without levels."""
+    if levels and not pg.execute("""SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+                                    AND table_name = 'forecast_ranges' AND column_name = 'level_pcts'""").fetchone():
+        levels = None
+    column, mark = (", level_pcts", ", %s") if levels else ("", "")
+    noted = defaultdict(int)
     by_date = defaultdict(list)
     for r in sq.execute(
-            """SELECT r.symbol, r.base_date, r.h, r.lo_pct, r.hi_pct, r.risk_level, d.has_news, d.sentiment_mean_24h, d.risk_flags
+            """SELECT r.symbol, r.base_date, r.h, r.lo_pct, r.hi_pct, r.sigma, r.risk_level, d.has_news, d.sentiment_mean_24h, d.risk_flags
                FROM range_forecast r LEFT JOIN fusion_decision d
                  ON d.symbol = r.symbol AND d.base_date = r.base_date AND d.h = r.h AND d.version = ?
                WHERE r.model_version = ? AND (? IS NULL OR r.base_date >= ?)""", (VERSION, version, since, since)):
@@ -149,12 +175,19 @@ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None) 
                    VALUES (%s, now(), %s, 'experimental', 'ai_core')
                    ON CONFLICT (data_date, model_version) DO UPDATE SET batch_completed_at = market_batches.batch_completed_at
                    RETURNING id""", (day, version)).fetchone()
-            added = sum(pg.execute(
-                """INSERT INTO forecast_ranges (batch_id, symbol, horizon, low_pct, high_pct, coverage, risk_level,
-                                                news_status, has_news, sentiment_24h, risk_flags)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (batch_id, symbol, horizon) DO NOTHING""",
-                (batch, r["symbol"], f"t{r['h']}", round(r["lo_pct"], 6), round(r["hi_pct"], 6), COVERAGE, r["risk_level"],
-                 *news_context(sq, r))).rowcount for r in rows)
+            added = 0
+            for r in rows:
+                pcts, note = row_levels(r, levels[r["h"]]) if levels else (None, None)
+                values = [batch, r["symbol"], f"t{r['h']}", round(r["lo_pct"], 6), round(r["hi_pct"], 6), COVERAGE,
+                          r["risk_level"], *news_context(sq, r), *([pcts] if levels else [])]
+                if pg.execute(
+                        f"""INSERT INTO forecast_ranges (batch_id, symbol, horizon, low_pct, high_pct, coverage, risk_level,
+                                                         news_status, has_news, sentiment_24h, risk_flags{column})
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s{mark})
+                            ON CONFLICT (batch_id, symbol, horizon) DO NOTHING""", values).rowcount:
+                    added += 1
+                    if note:
+                        noted[note] += 1
             if added:
                 pg.execute("UPDATE market_batches SET batch_completed_at = now() WHERE id = %s", (batch,))
             inserted += added
@@ -166,6 +199,8 @@ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None) 
                           FROM forecast_ranges WHERE batch_id = %(b)s AND horizon = 't5'
                           ON CONFLICT (batch_id) DO UPDATE SET vol_low = EXCLUDED.vol_low, vol_normal = EXCLUDED.vol_normal,
                             vol_high = EXCLUDED.vol_high""", {"b": batch})
+    for note, n in noted.items():
+        print(f"stocksense: WARNING {n} ranges {LEVEL_NOTES[note]}")
     return inserted
 
 
@@ -185,7 +220,7 @@ def main() -> None:
     with connect(url) as pg:
         # Since 2026-11-13 the web shows the price range and volatility level (rangecast), not the trend labels: `push`
         # (fusion_decision -> forecasts) is kept for a way back but no longer called.
-        n = push_ranges(storage.connect(), pg, since=str(date.today() - timedelta(days=SINCE_DAYS)))
+        n = push_ranges(storage.connect(), pg, since=str(date.today() - timedelta(days=SINCE_DAYS)), levels=load_levels())
         (day,) = pg.execute("SELECT max(data_date)::text FROM market_batches WHERE model_version = %s", (RANGE_VERSION,)).fetchone()
     print(f"stocksense: {n} ranges inserted ({RANGE_VERSION}, newest batch {day})")
 

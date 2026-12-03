@@ -1,6 +1,6 @@
 # R16: luật ghi trước cho mức giá 20% / 50% / 80%
 
-Soạn: 2026-12-03, trước mọi lượt chấm. **Trạng thái: CHƯA KÝ.** Chưa chạy gì trên snapshot này dưới R16.
+Soạn: 2026-12-03, trước mọi lượt chấm. **Trạng thái: ĐÃ KÝ lúc 2026-12-03 10:51:30 (+07), trước lượt chấm.** Chưa chạy gì trên snapshot này dưới R16.
 
 ## Câu hỏi
 
@@ -62,4 +62,6 @@ Một cấu hình, không thử biến thể.
 
 ## Chữ ký của chủ dự án
 
-(chưa ký)
+- Câu ký của chủ dự án (nguyên văn): "tôi ký"
+- Giờ ghi chữ ký: 2026-12-03 10:51:30 (+07), ngay sau tin nhắn trong phiên làm việc.
+- Trước đó chủ dự án đã được báo hạn chế calib 63/126 phiên và được đề nghị soát code chấm; không yêu cầu soát.

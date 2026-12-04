@@ -1,0 +1,52 @@
+{
+ "schemaVersion": "forecast-ranges/1",
+ "note": "coverage missing: unavailable for that row only.",
+ "expect": {
+  "valid": [
+   false,
+   true
+  ]
+ },
+ "batch": {
+  "data_date": "2026-11-28",
+  "model_version": "rangecast-v2",
+  "state": "experimental"
+ },
+ "rows": [
+  {
+   "symbol": "FPT",
+   "horizon": "t2",
+   "low_pct": -0.046293,
+   "high_pct": 0.042878,
+   "risk_level": "normal",
+   "level_pcts": [
+    -0.021,
+    0.0,
+    0.019
+   ],
+   "sigma_pct": 54.0,
+   "news_status": "ok",
+   "has_news": true,
+   "sentiment_24h": 0.12,
+   "risk_flags": []
+  },
+  {
+   "symbol": "HPG",
+   "horizon": "t2",
+   "low_pct": -0.046293,
+   "high_pct": 0.042878,
+   "coverage": 0.8,
+   "risk_level": "normal",
+   "level_pcts": [
+    -0.021,
+    0.0,
+    0.019
+   ],
+   "sigma_pct": 54.0,
+   "news_status": "ok",
+   "has_news": true,
+   "sentiment_24h": 0.12,
+   "risk_flags": []
+  }
+ ]
+}

@@ -1,0 +1,101 @@
+{
+ "schemaVersion": "forecast-ranges/1",
+ "note": "Percent instead of fraction and a non-nominal coverage make the row unavailable; a wrong optional field (levels out of order, sigma_pct as a raw number) is dropped and the band kept.",
+ "expect": {
+  "valid": [
+   false,
+   false,
+   true,
+   true
+  ],
+  "dropped": [
+   [],
+   [],
+   [
+    "level_pcts"
+   ],
+   [
+    "sigma_pct"
+   ]
+  ]
+ },
+ "batch": {
+  "data_date": "2026-11-28",
+  "model_version": "rangecast-v2",
+  "state": "experimental"
+ },
+ "rows": [
+  {
+   "symbol": "FPT",
+   "horizon": "t2",
+   "low_pct": -4.6293,
+   "high_pct": 4.2878,
+   "coverage": 0.8,
+   "risk_level": "normal",
+   "level_pcts": [
+    -0.021,
+    0.0,
+    0.019
+   ],
+   "sigma_pct": 54.0,
+   "news_status": "ok",
+   "has_news": true,
+   "sentiment_24h": 0.12,
+   "risk_flags": []
+  },
+  {
+   "symbol": "FPT",
+   "horizon": "t2",
+   "low_pct": -0.046293,
+   "high_pct": 0.042878,
+   "coverage": 0.6,
+   "risk_level": "normal",
+   "level_pcts": [
+    -0.021,
+    0.0,
+    0.019
+   ],
+   "sigma_pct": 54.0,
+   "news_status": "ok",
+   "has_news": true,
+   "sentiment_24h": 0.12,
+   "risk_flags": []
+  },
+  {
+   "symbol": "FPT",
+   "horizon": "t2",
+   "low_pct": -0.046293,
+   "high_pct": 0.042878,
+   "coverage": 0.8,
+   "risk_level": "normal",
+   "level_pcts": [
+    0.05,
+    0.0,
+    -0.02
+   ],
+   "sigma_pct": 54.0,
+   "news_status": "ok",
+   "has_news": true,
+   "sentiment_24h": 0.12,
+   "risk_flags": []
+  },
+  {
+   "symbol": "FPT",
+   "horizon": "t2",
+   "low_pct": -0.046293,
+   "high_pct": 0.042878,
+   "coverage": 0.8,
+   "risk_level": "normal",
+   "level_pcts": [
+    -0.021,
+    0.0,
+    0.019
+   ],
+   "sigma_pct": 540.0,
+   "news_status": "ok",
+   "has_news": true,
+   "sentiment_24h": 0.12,
+   "risk_flags": []
+  }
+ ]
+}

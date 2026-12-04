@@ -1,0 +1,112 @@
+{
+ "$id": "forecast-ranges/1",
+ "title": "AI_Core → StockSenseVN: one forecast_ranges row and its batch",
+ "description": "Boundary = rows AI_Core ai_core.fusion.stocksense.push_ranges inserts into StockSenseVN forecast_ranges (+ market_batches). Schema version is independent of the model version: a new model that keeps these meanings keeps forecast-ranges/1.",
+ "batch": {
+  "required": {
+   "data_date": {
+    "type": "date",
+    "meaning": "session whose close the band is computed on (base session)"
+   },
+   "model_version": {
+    "type": "string",
+    "meaning": "forecast model version (e.g. rangecast-v2); never parsed by the web"
+   },
+   "state": {
+    "type": "enum",
+    "values": [
+     "experimental",
+     "live",
+     "demo"
+    ],
+    "meaning": "set by the coverage guard"
+   }
+  }
+ },
+ "row": {
+  "required": {
+   "symbol": {
+    "type": "string",
+    "pattern": "^[A-Z0-9]{3,5}$"
+   },
+   "horizon": {
+    "type": "enum",
+    "values": [
+     "t2",
+     "t5"
+    ],
+    "meaning": "target = the 2nd / 5th trading session of the symbol after data_date"
+   },
+   "low_pct": {
+    "type": "number",
+    "unit": "fraction of base close (0.01 = 1%)",
+    "min": -0.5,
+    "max": 0.5,
+    "meaning": "Q10 of the close at the target session, as a return on the base close"
+   },
+   "high_pct": {
+    "type": "number",
+    "unit": "fraction of base close",
+    "min": -0.5,
+    "max": 0.5,
+    "meaning": "Q90; high_pct > low_pct"
+   },
+   "coverage": {
+    "type": "number",
+    "const": 0.8,
+    "meaning": "NOMINAL coverage of [Q10, Q90] = 80% by design; not an observed rate, not a probability of gain"
+   },
+   "risk_level": {
+    "type": "enum",
+    "values": [
+     "low",
+     "normal",
+     "high"
+    ],
+    "meaning": "volatility level against the symbol's own last 250 sessions (cuts at percentile 30/70)"
+   }
+  },
+  "optional": {
+   "level_pcts": {
+    "type": "array<number>[3]",
+    "unit": "fraction of base close",
+    "meaning": "Q20, Q50, Q80 of the target close (P(close <= level) = 20/50/80%), ascending, inside [low_pct, high_pct]. Q50 is the forecast median, not a historical median. [Q20, Q80] is a 60% interval, NOT the 80% band.",
+    "null": "no levels for this row (other calibration, guest symbol)"
+   },
+   "sigma_pct": {
+    "type": "number",
+    "unit": "percentile rank 0..100",
+    "min": 0,
+    "max": 100,
+    "meaning": "percentile of the model's volatility estimate against the symbol's own last 250 sessions. Despite the name it is NOT sigma in percent.",
+    "null": "fewer than the minimum history"
+   },
+   "news_status": {
+    "type": "enum",
+    "values": [
+     "ok",
+     "unavailable",
+     "unsupported"
+    ],
+    "meaning": "only ok carries news; null on rows stored before migration 027 reads as ok"
+   },
+   "has_news": {
+    "type": "boolean",
+    "meaning": "at least one scored article in the 72 h before the 15:00 cutoff (NOT 24 h)"
+   },
+   "sentiment_24h": {
+    "type": "number",
+    "min": -1,
+    "max": 1,
+    "meaning": "mean sentiment of the articles of the last 24 h; null when none"
+   },
+   "risk_flags": {
+    "type": "array<string>"
+   }
+  },
+  "unknownFields": "ignored by the consumer (a compatible addition keeps the schema version)"
+ },
+ "missingStale": "No row for a symbol/horizon in the newest batch = the web shows the newest older row marked stale (market repository). A row failing this schema is treated as unavailable for that symbol/horizon only.",
+ "empiricalCoverage": "Observed coverage is NOT in this row: it is computed separately (StockSenseVN band history hit/miss per model_version and horizon, AI_Core range_guard), with numerator/denominator and window.",
+ "versioning": "Adding an optional field: same version. Changing a meaning, unit or a required field: forecast-ranges/2 plus a consumer adapter shipped first."
+}

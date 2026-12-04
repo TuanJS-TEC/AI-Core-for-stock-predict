@@ -1,0 +1,35 @@
+{
+ "schemaVersion": "forecast-ranges/1",
+ "note": "A newer model version with an extra optional field: same schema, same meanings, valid.",
+ "expect": {
+  "valid": [
+   true
+  ]
+ },
+ "batch": {
+  "data_date": "2026-11-28",
+  "model_version": "rangecast-v3",
+  "state": "experimental"
+ },
+ "rows": [
+  {
+   "symbol": "FPT",
+   "horizon": "t2",
+   "low_pct": -0.046293,
+   "high_pct": 0.042878,
+   "coverage": 0.8,
+   "risk_level": "normal",
+   "level_pcts": [
+    -0.021,
+    0.0,
+    0.019
+   ],
+   "sigma_pct": 12.5,
+   "news_status": "ok",
+   "has_news": true,
+   "sentiment_24h": 0.12,
+   "risk_flags": [],
+   "model_note": "extra field from a newer producer"
+  }
+ ]
+}

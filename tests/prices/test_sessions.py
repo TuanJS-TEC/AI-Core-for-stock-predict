@@ -12,6 +12,7 @@ def panel():
     return build_panel(C.TICKERS, load_raw())
 
 
+@pytest.mark.needs_data("data/prices")
 def test_target_date_skips_weekends_and_holidays(panel):
     hol = S.market_holidays(panel)
     d = panel.dates

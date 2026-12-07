@@ -1,0 +1,18 @@
+# CI environment for the "pg" and "base" test suites. Install requirements/ci-torch.txt first.
+# Versions follow the live .venv. prices.txt is not reused: it pins pandas 3, the live environment runs pandas 2.3.3.
+pandas==2.3.3
+numpy==2.3.5
+pyarrow==26.0.0
+scipy==1.18.1
+scikit-learn==1.9.1
+joblib==1.6.0
+transformers==5.20.2
+accelerate==1.15.0
+selectolax==1.0.1
+tabulate==0.10.0            # optional pandas dependency: DataFrame.to_markdown in the reports
+beautifulsoup4==4.15.0
+requests==2.34.2
+psycopg[binary]==3.3.8
+pytest==9.1.1
+streamlit==1.66.1
+vnfinancialdata==0.1.2

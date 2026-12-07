@@ -8,6 +8,8 @@ def rows(sym, *days, close=50.0):
     return pd.DataFrame({"symbol": sym, "as_of_session": pd.to_datetime(list(days)), "close": close})
 
 
+@pytest.mark.needs_data("data/reference/bctc_quarter_vci_income_statement.parquet",
+                        "data/reference/bctc_quarter_vci_balance_sheet.parquet")
 def test_real_values_and_bank_gaps():
     q = F.quarter_ratios().set_index(["symbol", "year", "quarter"])
     fpt, vcb = q.loc[("FPT", 2026, 3)], q.loc[("VCB", 2026, 3)]
@@ -17,6 +19,8 @@ def test_real_values_and_bank_gaps():
     assert q.loc[("FPT", 2018, 3), "np_ttm"] != q.loc[("FPT", 2018, 3), "np_ttm"]      # fewer than four quarters: NaN, not a partial sum
 
 
+@pytest.mark.needs_data("data/reference/bctc_quarter_vci_income_statement.parquet",
+                        "data/reference/bctc_quarter_vci_balance_sheet.parquet")
 def test_quarter_not_visible_on_its_publication_day():
     out = F.add_quarter(rows("FPT", "2026-10-29", "2026-10-30", "2026-11-05", "2026-11-06"), CAL)
     on_day, after, last_fresh, stale = (out.iloc[i] for i in range(4))
@@ -26,6 +30,8 @@ def test_quarter_not_visible_on_its_publication_day():
     assert last_fresh.q_fresh == 1 and stale.q_fresh == 0 and stale.q_np_yoy_fresh == 0   # 5 sessions: 30/10 .. 05/11
 
 
+@pytest.mark.needs_data("data/reference/bctc_quarter_vci_income_statement.parquet",
+                        "data/reference/bctc_quarter_vci_balance_sheet.parquet")
 def test_stale_and_unknown_are_flagged_not_filled():
     stale = F.add_quarter(rows("FPT", "2027-06-01"), pd.bdate_range("2026-01-01", "2027-06-30")).iloc[0]
     unknown = F.add_quarter(rows("XXX", "2026-06-02"), CAL).iloc[0]
@@ -33,6 +39,8 @@ def test_stale_and_unknown_are_flagged_not_filled():
         assert r.q_has_bctc == 0 and r.q_ep == 0 and r.q_roe == 0 and r.q_fresh == 0
 
 
+@pytest.mark.needs_data("data/reference/bctc_quarter_vci_income_statement.parquet",
+                        "data/reference/bctc_quarter_vci_balance_sheet.parquet")
 def test_nan_free_bank_flag_and_row_order():
     r = pd.concat([rows("VCB", "2026-06-02"), rows("SSI", "2026-06-02"), rows("FPT", "2026-06-02")]).set_axis([7, 3, 5])
     out = F.add_quarter(r, CAL)

@@ -25,12 +25,23 @@ All code asks `ai_core/paths.py` for these locations; run everything from the re
 
 Price sync (`jobs/sync_prices.py`, cron 15:20) runs on `.venv` (vnstock 4.x, source kbs, no key or OTP needed). `sync.py` also works on `~/.venv_6x` (vnstock 6.0.0, source tcbs, needs `vnstock auth tcbs` and an unlocked keyring); the cross-check cron uses that one. vnstock 6 and 4 cannot share a venv. The vendor disabled all pre-6.0.0 builds on 2026-11-11 (rc4 stopped working then); 4.0.9 still worked that day but may be cut off, in which case move the sync back to `.venv_6x` or put the tcbs key in env/.env.
 
-Tests (two venvs, run from the repo root; expected 258 passed + 22 skipped (280 passed with Postgres), and 280 passed; the 22 Postgres tests of
-`tests/fusion/test_stocksense.py` and `test_stocksense_news.py` run when `STOCKSENSE_TEST_DATABASE_URL` points at a database they may create a schema in):
+Tests (two venvs, run from the repo root; measured 2026-11-28 with `data/` present: 323 passed + 33 skipped (356 passed with
+Postgres), and 322 passed + 1 skipped (`test_dnse_stream`, no `vnstock_oapi`); the 33 Postgres tests of
+`tests/fusion/test_stocksense.py` and `test_stocksense_news.py` run when `STOCKSENSE_TEST_DATABASE_URL` points at a throwaway
+database they may create and DROP schemas in, never the live one):
 ```
 .venv/bin/python -m pytest -q tests/prices tests/news tests/models/volcast tests/models/rangecast tests/fusion/test_board.py tests/fusion/test_stocksense.py tests/fusion/test_stocksense_news.py tests/test_architecture.py tests/test_live_schedule.py tests/test_paths.py
 .venv_mmf/bin/python -m pytest -q tests --ignore=tests/prices --ignore=tests/news --ignore=tests/models/volcast --ignore=tests/models/rangecast --ignore=tests/fusion/test_board.py --ignore=tests/fusion/test_stocksense.py --ignore=tests/fusion/test_stocksense_news.py --ignore=tests/test_architecture.py --ignore=tests/test_live_schedule.py --ignore=tests/test_paths.py
 ```
+CI (`Jenkinsfile`, design in `docs/superpowers/specs/2026-11-28-jenkins-ci-design.md`; not yet run on Jenkins) builds both
+environments from scratch (`requirements/ci-torch.txt` from the CPU wheel index, then `ci.txt` / `ci-mmf.txt`) and runs
+`CI_VENV=... CI_VENV_MMF=... bash ci/test.sh partition|pg|base|mmf` on a checkout without `data/` or `.env`. A green build means:
+- **Required, must run:** `pg` 42 passed with 0 skips (throwaway server, `ci/pg.sh`); `base` 313 passed; `mmf` 283 passed;
+  `partition` proves the three suites run every test exactly once; `ci/check_junit.py` is red if a suite ran nothing.
+- **Allowed to skip:** the 40 tests marked `needs_data("data/...")` (1 in `base`, 39 in `mmf`), each only when a file it declares
+  is absent, and the `test_dnse_stream` module (no `vnstock_oapi`). A new data test must declare every file it reads.
+- **Not covered:** model quality. CI never runs the holdout or any evaluation, and green says nothing about the real data.
+
 The mmf holdout (`ai_core.models.mmf.holdout`) is single-use: see `docs/mmf_thu_nghiem.md`. Never edit `docs/reports/mmf_lock.json`.
 Corporate-event calendar (VCI, via vnstock 4 in `.venv`): `python -m ai_core.prices.events` writes `data/prices/events/<day>.parquet`; meant as a weekday 15:50 cron (not installed yet) so forward checks have point-in-time events. R9 (HAR + events for the mag label): `docs/reports/mmf_har_ev_report.md`, run once on 2026-11-12, do not rerun variants.
 

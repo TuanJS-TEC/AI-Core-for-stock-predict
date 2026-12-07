@@ -49,3 +49,7 @@ logs/
 # scratch
 vnstock-migration/
 data/dnse/
+
+# local runs of ci/test.sh (anchored: docs/reports/ stays tracked)
+/reports/
+/.ci-venvs/

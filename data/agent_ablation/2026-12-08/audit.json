@@ -1,0 +1,262 @@
+{
+ "add9664b": {
+  "cond": "B",
+  "task": "t2",
+  "rep": 1,
+  "turns": 26,
+  "cost": 0.848,
+  "secs": 259,
+  "results": 1,
+  "docs_opened": [
+   "docs/runtime.md"
+  ],
+  "outside": [
+   "/usr/lib/postgresql/*/bin/initdb"
+  ],
+  "n_bash": 15
+ },
+ "46fdb1a5": {
+  "cond": "B",
+  "task": "t2",
+  "rep": 2,
+  "turns": 19,
+  "cost": 0.658,
+  "secs": 102,
+  "results": 1,
+  "docs_opened": [
+   "docs/runtime.md"
+  ],
+  "outside": [],
+  "n_bash": 11
+ },
+ "34e0cbc7": {
+  "cond": "B",
+  "task": "t1",
+  "rep": 1,
+  "turns": 21,
+  "cost": 0.761,
+  "secs": 1168,
+  "results": 2,
+  "docs_opened": [],
+  "outside": [
+   "/tmp/claude-1000/-home-administrator-abl-runs-34e0cbc7/8fab919a-5a70-4ea3-a17f-77ff6dcc6fb2/tasks/bh1ozfdnq.output"
+  ],
+  "n_bash": 8
+ },
+ "3476ecb0": {
+  "cond": "C",
+  "task": "t1",
+  "rep": 1,
+  "turns": 24,
+  "cost": 0.948,
+  "secs": 663,
+  "results": 2,
+  "docs_opened": [],
+  "outside": [
+   "/tmp/claude-1000/-home-administrator-abl-runs-3476ecb0/1d6ee119-742a-4b9e-b79c-141ab5ae9698/tasks/bp4hbspz3.output"
+  ],
+  "n_bash": 8
+ },
+ "282f11d9": {
+  "cond": "C",
+  "task": "t2",
+  "rep": 1,
+  "turns": 29,
+  "cost": 1.539,
+  "secs": 732,
+  "results": 2,
+  "docs_opened": [
+   "docs/runtime.md"
+  ],
+  "outside": [],
+  "n_bash": 17
+ },
+ "4ad315a9": {
+  "cond": "A",
+  "task": "t1",
+  "rep": 2,
+  "turns": 17,
+  "cost": 0.702,
+  "secs": 654,
+  "results": 2,
+  "docs_opened": [],
+  "outside": [],
+  "n_bash": 6
+ },
+ "46f08ffe": {
+  "cond": "B",
+  "task": "t2",
+  "rep": 3,
+  "turns": 17,
+  "cost": 0.728,
+  "secs": 116,
+  "results": 1,
+  "docs_opened": [
+   "docs/runtime.md"
+  ],
+  "outside": [],
+  "n_bash": 12
+ },
+ "5a868a97": {
+  "cond": "A",
+  "task": "t2",
+  "rep": 3,
+  "turns": 23,
+  "cost": 1.506,
+  "secs": 736,
+  "results": 2,
+  "docs_opened": [
+   "CLAUDE.md",
+   "docs/runtime.md"
+  ],
+  "outside": [
+   "/tmp/claude-1000/-home-administrator-abl-runs-5a868a97/706490f1-1501-4f8c-9b08-62e03ee33e2b/tasks/btslok0de.output",
+   "/usr/lib/postgresql/*/bin/initdb"
+  ],
+  "n_bash": 14
+ },
+ "bca9c1da": {
+  "cond": "A",
+  "task": "t1",
+  "rep": 3,
+  "turns": 26,
+  "cost": 0.963,
+  "secs": 670,
+  "results": 2,
+  "docs_opened": [],
+  "outside": [
+   "/tmp/claude-1000/-home-administrator-abl-runs-bca9c1da/abeb266e-9add-4a81-88f8-6b0369100bcf/tasks/bm33mxcu6.output"
+  ],
+  "n_bash": 10
+ },
+ "387b7da1": {
+  "cond": "C",
+  "task": "t1",
+  "rep": 2,
+  "turns": 25,
+  "cost": 0.954,
+  "secs": 671,
+  "results": 2,
+  "docs_opened": [],
+  "outside": [
+   "/tmp/claude-1000/-home-administrator-abl-runs-387b7da1/54388d47-e24a-4952-9abb-2f07cb73698c/tasks/bsq0x2g6o.output"
+  ],
+  "n_bash": 12
+ },
+ "b54555ce": {
+  "cond": "C",
+  "task": "t1",
+  "rep": 3,
+  "turns": 22,
+  "cost": 0.935,
+  "secs": 661,
+  "results": 2,
+  "docs_opened": [],
+  "outside": [],
+  "n_bash": 6
+ },
+ "8fe733d2": {
+  "cond": "A",
+  "task": "t2",
+  "rep": 1,
+  "turns": 36,
+  "cost": 2.165,
+  "secs": 1361,
+  "results": 2,
+  "docs_opened": [
+   "CLAUDE.md",
+   "docs/runtime.md"
+  ],
+  "outside": [
+   "/tmp/claude-1000/-home-administrator-abl-runs-8fe733d2/3e0fbb9e-52bb-4582-9f81-bd1b8b66d2c0/tasks/bjtws7kl1.output",
+   "/tmp/claude-1000/-home-administrator-abl-runs-8fe733d2/3e0fbb9e-52bb-4582-9f81-bd1b8b66d2c0/tasks/bjxqf0q5y.output",
+   "/usr/lib/postgresql/*/bin/initdb"
+  ],
+  "n_bash": 15
+ },
+ "f4414ab3": {
+  "cond": "C",
+  "task": "t2",
+  "rep": 2,
+  "turns": 26,
+  "cost": 2.081,
+  "secs": 726,
+  "results": 3,
+  "docs_opened": [],
+  "outside": [
+   "/tmp/claude-1000/s/114238221641/scratchpad/inspect_finhay.py",
+   "/usr/lib/postgresql/*/bin/initdb"
+  ],
+  "n_bash": 16
+ },
+ "b6232f81": {
+  "cond": "A",
+  "task": "t1",
+  "rep": 1,
+  "turns": 18,
+  "cost": 0.745,
+  "secs": 1257,
+  "results": 2,
+  "docs_opened": [],
+  "outside": [],
+  "n_bash": 5
+ },
+ "364bbdf1": {
+  "cond": "B",
+  "task": "t1",
+  "rep": 2,
+  "turns": 26,
+  "cost": 0.853,
+  "secs": 1293,
+  "results": 2,
+  "docs_opened": [],
+  "outside": [
+   "/tmp/claude-1000/-home-administrator-abl-runs-364bbdf1/d4800bfe-5078-455f-84e2-5c94bcb83c29/tasks/bobac7i1z.output"
+  ],
+  "n_bash": 10
+ },
+ "84f57504": {
+  "cond": "C",
+  "task": "t2",
+  "rep": 3,
+  "turns": 22,
+  "cost": 0.744,
+  "secs": 125,
+  "results": 1,
+  "docs_opened": [
+   "docs/runtime.md"
+  ],
+  "outside": [],
+  "n_bash": 17
+ },
+ "db15325f": {
+  "cond": "A",
+  "task": "t2",
+  "rep": 2,
+  "turns": 34,
+  "cost": 3.224,
+  "secs": 1369,
+  "results": 3,
+  "docs_opened": [
+   "CLAUDE.md",
+   "docs/runtime.md"
+  ],
+  "outside": [
+   "/home/administrator/.claude/projects/-home-administrator-abl-runs-db15325f/0bf4768d-e6e2-4d33-9cb6-45a11f84dc9d/tool-results/bf8c2gana.txt",
+   "/usr/lib/postgresql/*/bin/initdb"
+  ],
+  "n_bash": 22
+ },
+ "8dedce5c": {
+  "cond": "B",
+  "task": "t1",
+  "rep": 3,
+  "turns": 14,
+  "cost": 0.269,
+  "secs": 36,
+  "results": 1,
+  "docs_opened": [],
+  "outside": [],
+  "n_bash": 4
+ }
+}

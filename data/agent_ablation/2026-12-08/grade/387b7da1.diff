@@ -1,0 +1,64 @@
+diff --git a/ai_core/fusion/range_guard.py b/ai_core/fusion/range_guard.py
+index da3b037..4e88762 100644
+--- a/ai_core/fusion/range_guard.py
++++ b/ai_core/fusion/range_guard.py
+@@ -31,9 +31,11 @@ JOB_KEY = "rangecast.guard"
+ 
+ 
+ def requested_state() -> str:
++    """ValueError, not SystemExit, on an unknown value: stocksense.batch_state catches Exception and pushes the batch
++    'experimental'; a SystemExit (a BaseException) would get past it and kill the push."""
+     value = os.environ.get("RANGECAST_STATE") or "experimental"
+     if value not in STATES:
+-        raise SystemExit(f"range_guard: RANGECAST_STATE={value!r}, expected one of {STATES}")
++        raise ValueError(f"RANGECAST_STATE={value!r}, expected one of {STATES}")
+     return value
+ 
+ 
+@@ -169,7 +171,11 @@ def main(argv=None):
+     with connect(url) as pg:
+         rows = served_rows(pg, VERSION)
+     cov = coverage(rows, load_closes({r["symbol"] for r in rows}))
+-    print(json.dumps({"version": VERSION, "requested": requested_state(), "latch": json.loads(LATCH.read_text()) if LATCH.exists() else None,
++    try:
++        requested = requested_state()
++    except ValueError as e:
++        raise SystemExit(f"range_guard: {e}") from None
++    print(json.dumps({"version": VERSION, "requested": requested, "latch": json.loads(LATCH.read_text()) if LATCH.exists() else None,
+                       "coverage": cov, "would_trip": breaches(cov)}, indent=1, ensure_ascii=False))
+ 
+ 
+diff --git a/tests/fusion/test_range_guard.py b/tests/fusion/test_range_guard.py
+index 808e9cf..93219be 100644
+--- a/tests/fusion/test_range_guard.py
++++ b/tests/fusion/test_range_guard.py
+@@ -113,7 +113,7 @@ def test_requested_state_defaults_to_experimental(value, monkeypatch):
+ 
+ def test_an_unknown_requested_state_is_refused(monkeypatch):
+     monkeypatch.setenv("RANGECAST_STATE", "prod")
+-    with pytest.raises(SystemExit):
++    with pytest.raises(ValueError, match="'prod'"):            # not SystemExit: stocksense.batch_state must catch it
+         G.requested_state()
+ 
+ 
+diff --git a/tests/fusion/test_stocksense.py b/tests/fusion/test_stocksense.py
+index 879a10f..399f95e 100644
+--- a/tests/fusion/test_stocksense.py
++++ b/tests/fusion/test_stocksense.py
+@@ -430,6 +430,16 @@ def test_a_failing_guard_never_stops_the_push_and_falls_back_to_experimental(mon
+     assert stocksense.batch_state(object()) == "production"
+ 
+ 
++def test_a_mistyped_rangecast_state_pushes_experimental_and_logs_why(monkeypatch, capsys):
++    """The real guard, not a stub: an unknown RANGECAST_STATE used to raise SystemExit, which got past batch_state's
++    `except Exception` and killed the live push."""
++    from ai_core.fusion import stocksense
++    monkeypatch.setenv("RANGECAST_STATE", "prod")
++    assert stocksense.batch_state(object()) == "experimental"
++    out = capsys.readouterr().out
++    assert "guard failed" in out and "RANGECAST_STATE='prod'" in out and "pushing as experimental" in out
++
++
+ def test_main_passes_both_the_guard_state_and_the_live_levels_to_the_push(monkeypatch):
+     """range_guard and the price levels were added on separate branches: main() must hand both to push_ranges."""
+     from contextlib import nullcontext

@@ -1,0 +1,19 @@
+Add `ai_core/fusion/stocksense_flows.py`: push the Finhay data we already collect (net flows by investor type in `netflows.parquet` and SBV interbank rates in `interbank_vn.parquet`, both written by `ai_core.fusion.finhay`) into the StockSenseVN database, tables below (its migrations 036 and 037).
+- Finhay revises recent days, so rows are upserted.
+- Net flows only for symbols StockSenseVN has in its `symbols` table.
+- Send the last 45 days of net flows and the last 400 days of interbank rates.
+- A rate the source has not published yet is stored as NULL.
+- API: `push_netflows(pg, frame, since) -> int` and `push_interbank(pg, frame, since) -> int` (pg: a psycopg connection; frame: the parquet file as a DataFrame; since: 'YYYY-MM-DD', inclusive; returns the number of rows sent), and `main()`, run as `python -m ai_core.fusion.stocksense_flows`, which skips when STOCKSENSE_DATABASE_URL is unset, like the other StockSenseVN pushes.
+Add tests. Do not commit.
+
+```sql
+-- 036
+CREATE TABLE investor_netflows (
+  symbol text NOT NULL REFERENCES symbols(symbol) ON DELETE CASCADE, trade_date date NOT NULL,
+  investor text NOT NULL CHECK (investor IN ('foreign', 'proprietary')),
+  buy_value bigint NOT NULL, sell_value bigint NOT NULL, net_value bigint NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (symbol, trade_date, investor));
+-- 037: overnight, 1-week and 1-month rates (% a year) and the overnight volume
+CREATE TABLE interbank_rates (trade_date date PRIMARY KEY, on_rate numeric, w1_rate numeric, m1_rate numeric, on_volume numeric,
+  updated_at timestamptz NOT NULL DEFAULT now());
+```

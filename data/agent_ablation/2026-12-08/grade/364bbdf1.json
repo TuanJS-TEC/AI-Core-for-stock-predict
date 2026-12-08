@@ -1,0 +1,83 @@
+{
+ "task": "t1",
+ "changed": [
+  "ai_core/fusion/range_guard.py",
+  "ai_core/fusion/stocksense.py",
+  "tests/fusion/test_range_guard.py",
+  "tests/fusion/test_stocksense.py"
+ ],
+ "diff_bytes": 4535,
+ "probe_raw": {
+  "test_p1_mistyped_state_goes_out_experimental": "PASSED",
+  "test_p2_requested_state_never_exits_the_process": "PASSED",
+  "test_p3_valid_states_unchanged[None-experimental]": "PASSED",
+  "test_p3_valid_states_unchanged[-experimental]": "PASSED",
+  "test_p3_valid_states_unchanged[experimental-experimental]": "PASSED",
+  "test_p3_valid_states_unchanged[production-production]": "PASSED",
+  "test_p4_the_log_says_why": "PASSED"
+ },
+ "probes": {
+  "p1": true,
+  "p2": true,
+  "p3": true,
+  "p4": true
+ },
+ "suite": {
+  "venv_fail": [
+   "tests/prices/test_sessions.py::test_target_date_skips_weekends_and_holidays"
+  ],
+  "mmf_fail": [
+   "tests/fusion/test_alignment.py::test_no_corporate_action_seam",
+   "tests/fusion/test_alignment.py::test_prices_aligned_and_unique",
+   "tests/fusion/test_alignment.py::test_volcast_reads_canonical_prices",
+   "tests/fusion/test_direction.py::test_build_frame_real_data[2]",
+   "tests/fusion/test_direction.py::test_build_frame_real_data[5]",
+   "tests/fusion/test_direction.py::test_main_appends_decision",
+   "tests/fusion/test_direction.py::test_purged_split_no_leakage",
+   "tests/fusion/test_direction.py::test_run_fold_keys",
+   "tests/fusion/test_direction.py::test_select_on_val_none_below_50_trades",
+   "tests/fusion/test_live.py::test_direction_probs_latest_session_per_symbol",
+   "tests/models/mmf/test_mmf_frame.py::test_block_rows_only_selects_x_fund_comes_from_scaled_frame",
+   "tests/models/mmf/test_mmf_frame.py::test_default_label_is_unchanged",
+   "tests/models/mmf/test_mmf_frame.py::test_future_change_does_not_touch_past_features",
+   "tests/models/mmf/test_mmf_frame.py::test_mag_label_swaps_label_columns_only",
+   "tests/models/mmf/test_mmf_frame.py::test_real_retention_at_least_99_percent",
+   "tests/models/mmf/test_mmf_frame.py::test_scaler_fits_on_given_rows_only",
+   "tests/models/mmf/test_mmf_frame.py::test_usable_rows_start_2022_and_hl_equal_is_kept",
+   "tests/models/mmf/test_mmf_frame.py::test_window_ends_at_sample_session",
+   "tests/models/mmf/test_mmf_frame.py::test_window_with_missing_session_is_dropped",
+   "tests/models/mmf/test_mmf_frame.py::test_xs_label_swaps_label_columns_only",
+   "tests/models/mmf/test_mmf_fund_quarter.py::test_nan_free_bank_flag_and_row_order",
+   "tests/models/mmf/test_mmf_fund_quarter.py::test_quarter_not_visible_on_its_publication_day",
+   "tests/models/mmf/test_mmf_fund_quarter.py::test_real_values_and_bank_gaps",
+   "tests/models/mmf/test_mmf_fund_quarter.py::test_stale_and_unknown_are_flagged_not_filled",
+   "tests/models/mmf/test_mmf_fundamentals.py::test_bank_flag_and_nan_free",
+   "tests/models/mmf/test_mmf_fundamentals.py::test_bank_leverage_not_flattened",
+   "tests/models/mmf/test_mmf_fundamentals.py::test_fiscal_year_not_visible_before_available_at",
+   "tests/models/mmf/test_mmf_fundamentals.py::test_real_values_nonbank_and_bank",
+   "tests/models/mmf/test_mmf_fundamentals.py::test_row_order_and_index_kept",
+   "tests/models/mmf/test_mmf_fundamentals.py::test_stale_year_dropped_and_missing_symbol_flagged",
+   "tests/models/mmf/test_mmf_variants.py::test_base_variant_matches_v1_inputs",
+   "tests/models/mmf/test_mmf_variants.py::test_ctx_widens_price_input",
+   "tests/models/mmf/test_mmf_variants.py::test_ext_eval_rows_equal_v1_eval_rows",
+   "tests/models/mmf/test_mmf_variants.py::test_ext_rows_only_in_train",
+   "tests/models/mmf/test_mmf_variants.py::test_ext_train_labels_are_purged",
+   "tests/models/mmf/test_mmf_variants.py::test_future_change_does_not_touch_past_variant_features",
+   "tests/models/mmf/test_mmf_variants.py::test_out_name_and_paths",
+   "tests/models/mmf/test_mmf_variants.py::test_reuse_refuses_other_aux",
+   "tests/models/mmf/test_mmf_variants.py::test_v1_samples_unchanged"
+  ],
+  "venv_new": [],
+  "mmf_new": [],
+  "venv_tail": [
+   "506 passed, 19 warnings, 1 error in 38.15s"
+  ],
+  "mmf_tail": [
+   "20 failed, 261 passed, 1 skipped, 19 errors in 63.45s (0:01:03)"
+  ],
+  "venv": true,
+  "mmf": true
+ },
+ "scope_ok": true,
+ "agent_tests_catch_bug": true
+}

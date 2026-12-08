@@ -1,0 +1,259 @@
+diff --git a/ai_core/fusion/stocksense_flows.py b/ai_core/fusion/stocksense_flows.py
+new file mode 100644
+index 0000000..33ba235
+--- /dev/null
++++ b/ai_core/fusion/stocksense_flows.py
+@@ -0,0 +1,108 @@
++"""Finhay data (ai_core.fusion.finhay) -> StockSenseVN PostgreSQL investor_netflows (migration 036) and interbank_rates (037).
++
++- netflows.parquet -> investor_netflows: one row per (symbol, session, investor), VND. Only symbols in StockSenseVN's
++  `symbols` table (the foreign key).
++- interbank_vn.parquet -> interbank_rates: overnight, 1-week, 1-month rate (% a year) and overnight volume (bn VND, the
++  unit of the parquet). A value the source has not published (yet) is NaN in the parquet and stored as NULL, not as
++  numeric 'NaN'. Dates the source lists without any of the four (holidays) arrive as all-NULL rows.
++- Finhay restates recent sessions, so both are upserts: the newest value wins. updated_at only moves when a value changed.
++- The cron sends the last NETFLOW_DAYS / INTERBANK_DAYS calendar days.
++Run: STOCKSENSE_DATABASE_URL=postgresql://... .venv/bin/python -m ai_core.fusion.stocksense_flows (after ai_core.fusion.finhay).
++"""
++import os
++from datetime import date, timedelta
++
++import pandas as pd
++
++from .finhay import OUT
++from .stocksense import connect
++
++NETFLOW_DAYS = 45
++INTERBANK_DAYS = 400
++# interbank_rates column -> interbank_vn.parquet column (the live API uses Vietnamese field names)
++INTERBANK = {"on_rate": "lai_suat_lien_nh_on", "w1_rate": "lai_suat_lien_nh_1w", "m1_rate": "lai_suat_lien_nh_1m",
++             "on_volume": "doanh_so_lien_nh_on"}
++
++_UPSERT_NETFLOW = """
++INSERT INTO investor_netflows (symbol, trade_date, investor, buy_value, sell_value, net_value)
++VALUES (%(symbol)s, %(trade_date)s, %(investor)s, %(buy_value)s, %(sell_value)s, %(net_value)s)
++ON CONFLICT (symbol, trade_date, investor) DO UPDATE SET
++  buy_value = EXCLUDED.buy_value, sell_value = EXCLUDED.sell_value, net_value = EXCLUDED.net_value, updated_at = now()
++WHERE (investor_netflows.buy_value, investor_netflows.sell_value, investor_netflows.net_value)
++      IS DISTINCT FROM (EXCLUDED.buy_value, EXCLUDED.sell_value, EXCLUDED.net_value)"""
++
++_UPSERT_INTERBANK = """
++INSERT INTO interbank_rates (trade_date, on_rate, w1_rate, m1_rate, on_volume)
++VALUES (%(trade_date)s, %(on_rate)s, %(w1_rate)s, %(m1_rate)s, %(on_volume)s)
++ON CONFLICT (trade_date) DO UPDATE SET
++  on_rate = EXCLUDED.on_rate, w1_rate = EXCLUDED.w1_rate, m1_rate = EXCLUDED.m1_rate, on_volume = EXCLUDED.on_volume,
++  updated_at = now()
++WHERE (interbank_rates.on_rate, interbank_rates.w1_rate, interbank_rates.m1_rate, interbank_rates.on_volume)
++      IS DISTINCT FROM (EXCLUDED.on_rate, EXCLUDED.w1_rate, EXCLUDED.m1_rate, EXCLUDED.on_volume)"""
++
++
++def _recent(frame: pd.DataFrame, since: str) -> pd.DataFrame:
++    return frame[pd.to_datetime(frame["date"]) >= pd.Timestamp(since)]
++
++
++def _number(v):
++    """float, or None for a missing value: psycopg would send NaN as numeric 'NaN', which is not 'not published'."""
++    return None if pd.isna(v) else float(v)
++
++
++def netflow_rows(frame: pd.DataFrame, since: str) -> list[dict]:
++    """netflows.parquet rows with date >= `since`, keyed like investor_netflows columns."""
++    return [{"symbol": r.symbol, "trade_date": pd.Timestamp(r.date).date(), "investor": r.investor,
++             "buy_value": int(r.buyValue), "sell_value": int(r.sellValue), "net_value": int(r.netValue)}
++            for r in _recent(frame, since).itertuples(index=False)]
++
++
++def interbank_rows(frame: pd.DataFrame, since: str) -> list[dict]:
++    """interbank_vn.parquet rows with date >= `since`, keyed like interbank_rates columns. A tenor column the parquet
++    lacks altogether (finhay drops all-NaN columns of a chunk) is NULL as well."""
++    d = _recent(frame, since)
++    return [{"trade_date": pd.Timestamp(day).date(),
++             **{col: _number(d[src].iloc[i]) if src in d else None for col, src in INTERBANK.items()}}
++            for i, day in enumerate(d["date"])]
++
++
++def push_netflows(pg, frame: pd.DataFrame, since: str) -> int:
++    """Upsert the net flows of sessions >= `since` (inclusive, 'YYYY-MM-DD') for the symbols StockSenseVN has; returns
++    how many rows were sent."""
++    rows = netflow_rows(frame, since)
++    known = {s for (s,) in pg.execute("SELECT symbol FROM symbols WHERE symbol = ANY(%s)",
++                                      (sorted({r["symbol"] for r in rows}),))}
++    rows = [r for r in rows if r["symbol"] in known]
++    if rows:
++        with pg.transaction(), pg.cursor() as cur:
++            cur.executemany(_UPSERT_NETFLOW, rows)
++    return len(rows)
++
++
++def push_interbank(pg, frame: pd.DataFrame, since: str) -> int:
++    """Upsert the interbank rates of dates >= `since` (inclusive, 'YYYY-MM-DD'); returns how many rows were sent."""
++    rows = interbank_rows(frame, since)
++    if rows:
++        with pg.transaction(), pg.cursor() as cur:
++            cur.executemany(_UPSERT_INTERBANK, rows)
++    return len(rows)
++
++
++def main() -> None:
++    url = os.environ.get("STOCKSENSE_DATABASE_URL")
++    if not url:
++        print("stocksense flows: STOCKSENSE_DATABASE_URL not set, skip")
++        return
++    today = date.today()
++    with connect(url) as pg:
++        for name, push, days in (("netflows", push_netflows, NETFLOW_DAYS), ("interbank_vn", push_interbank, INTERBANK_DAYS)):
++            path = OUT / f"{name}.parquet"
++            if not path.exists():
++                print(f"stocksense flows: {path.name} missing, skip")
++                continue
++            since = str(today - timedelta(days=days))
++            print(f"stocksense flows: {push(pg, pd.read_parquet(path), since)} {name} rows sent (since {since})")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tests/fusion/test_stocksense_flows.py b/tests/fusion/test_stocksense_flows.py
+new file mode 100644
+index 0000000..8287592
+--- /dev/null
++++ b/tests/fusion/test_stocksense_flows.py
+@@ -0,0 +1,126 @@
++import os
++from datetime import date
++from decimal import Decimal
++
++import numpy as np
++import pandas as pd
++import pytest
++
++from ai_core.fusion import stocksense_flows as F
++from ai_core.fusion.stocksense_flows import interbank_rows, netflow_rows, push_interbank, push_netflows
++
++# DDL copied from StockSenseVN db/migrations/036 and 037 (+ a minimal symbols table).
++DDL = """
++CREATE TABLE symbols (symbol varchar(12) PRIMARY KEY);
++CREATE TABLE investor_netflows (
++  symbol text NOT NULL REFERENCES symbols(symbol) ON DELETE CASCADE, trade_date date NOT NULL,
++  investor text NOT NULL CHECK (investor IN ('foreign', 'proprietary')),
++  buy_value bigint NOT NULL, sell_value bigint NOT NULL, net_value bigint NOT NULL,
++  updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (symbol, trade_date, investor));
++CREATE TABLE interbank_rates (trade_date date PRIMARY KEY, on_rate numeric, w1_rate numeric, m1_rate numeric, on_volume numeric,
++  updated_at timestamptz NOT NULL DEFAULT now());
++INSERT INTO symbols VALUES ('FPT'), ('VNM');
++"""
++
++
++def flows(*rows):
++    """(date, symbol, investor, buy, sell) -> a frame shaped like netflows.parquet."""
++    d = pd.DataFrame(rows, columns=["date", "symbol", "investor", "buyValue", "sellValue"])
++    d["date"] = pd.to_datetime(d["date"])
++    d["netValue"] = d["buyValue"] - d["sellValue"]
++    return d[["date", "buyValue", "sellValue", "netValue", "symbol", "investor"]]
++
++
++def rates(*rows, drop=()):
++    """(date, on, 1w, 1m, on_volume) -> a frame shaped like interbank_vn.parquet (with a column we do not send)."""
++    d = pd.DataFrame(rows, columns=["date", *F.INTERBANK.values()]).assign(lai_suat_lien_nh_3m=9.9)
++    d["date"] = pd.to_datetime(d["date"])
++    return d.drop(columns=list(drop))
++
++
++BIG = 4_744_128_000_000     # above 2**31: needs bigint
++
++
++def test_netflow_rows_since_is_inclusive_and_typed():
++    f = flows(("2026-11-02", "FPT", "foreign", 5, 3), ("2026-11-03", "FPT", "foreign", BIG, 1))
++    rows = netflow_rows(f, "2026-11-03")
++    assert rows == [{"symbol": "FPT", "trade_date": date(2026, 11, 3), "investor": "foreign", "buy_value": BIG,
++                     "sell_value": 1, "net_value": BIG - 1}]
++    assert all(type(rows[0][k]) is int for k in ("buy_value", "sell_value", "net_value"))
++
++
++def test_interbank_rows_nan_and_missing_column_are_none():
++    f = rates(("2026-12-01", 4.8, 4.89, 6.72, 835432.0), ("2026-12-02", 4.0, 4.65, 6.8, np.nan),
++              drop=["lai_suat_lien_nh_1m"])
++    assert interbank_rows(f, "2026-12-01") == [
++        {"trade_date": date(2026, 12, 1), "on_rate": 4.8, "w1_rate": 4.89, "m1_rate": None, "on_volume": 835432.0},
++        {"trade_date": date(2026, 12, 2), "on_rate": 4.0, "w1_rate": 4.65, "m1_rate": None, "on_volume": None}]
++
++
++def test_main_skips_without_url(monkeypatch, capsys):
++    monkeypatch.delenv("STOCKSENSE_DATABASE_URL", raising=False)
++    F.main()
++    assert "skip" in capsys.readouterr().out
++
++
++@pytest.fixture
++def pg():
++    url = os.environ.get("STOCKSENSE_TEST_DATABASE_URL")
++    if not url:
++        pytest.skip("STOCKSENSE_TEST_DATABASE_URL not set")
++    import psycopg
++    c = psycopg.connect(url, autocommit=True)     # autocommit like stocksense.connect
++    c.execute("DROP SCHEMA IF EXISTS flows_bridge_test CASCADE")
++    c.execute("CREATE SCHEMA flows_bridge_test")
++    c.execute("SET search_path TO flows_bridge_test")
++    c.execute(DDL)
++    yield c
++    c.execute("DROP SCHEMA flows_bridge_test CASCADE")
++    c.close()
++
++
++def all_rows(pg, sql):
++    return pg.execute(sql).fetchall()
++
++
++def test_netflows_known_symbols_since_and_bigint(pg):
++    f = flows(("2026-11-02", "FPT", "foreign", 9, 9), ("2026-11-03", "FPT", "foreign", BIG, 1),
++              ("2026-11-03", "FPT", "proprietary", 2, 5), ("2026-11-03", "XYZ", "foreign", 1, 1))
++    assert push_netflows(pg, f, "2026-11-03") == 2
++    assert all_rows(pg, "SELECT symbol, trade_date::text, investor, buy_value, sell_value, net_value FROM investor_netflows "
++                        "ORDER BY investor") == [("FPT", "2026-11-03", "foreign", BIG, 1, BIG - 1),
++                                                 ("FPT", "2026-11-03", "proprietary", 2, 5, -3)]
++
++
++def test_netflows_restated_day_is_updated_and_unchanged_row_keeps_updated_at(pg):
++    f = flows(("2026-11-03", "FPT", "foreign", 5, 3), ("2026-11-04", "FPT", "foreign", 1, 1))
++    push_netflows(pg, f, "2026-11-01")
++    pg.execute("UPDATE investor_netflows SET updated_at = '2000-01-01'")
++    restated = flows(("2026-11-03", "FPT", "foreign", 5, 3), ("2026-11-04", "FPT", "foreign", 7, 1))
++    assert push_netflows(pg, restated, "2026-11-01") == 2
++    assert all_rows(pg, "SELECT trade_date::text, net_value, updated_at > '2001-01-01' FROM investor_netflows "
++                        "ORDER BY trade_date") == [("2026-11-03", 2, False), ("2026-11-04", 6, True)]
++
++
++def test_netflows_nothing_known(pg):
++    assert push_netflows(pg, flows(("2026-11-03", "XYZ", "foreign", 1, 1)), "2026-11-01") == 0
++    assert push_netflows(pg, flows(), "2026-11-01") == 0
++    assert all_rows(pg, "SELECT count(*) FROM investor_netflows") == [(0,)]
++
++
++def test_interbank_null_when_unpublished_then_filled(pg):
++    f = rates(("2026-11-30", 7.16, 7.09, 7.01, 1184295.0), ("2026-12-02", 4.0, 4.65, 6.8, np.nan))
++    assert push_interbank(pg, f, "2026-11-30") == 2
++    got = all_rows(pg, "SELECT trade_date::text, on_rate, w1_rate, m1_rate, on_volume FROM interbank_rates ORDER BY 1")
++    assert got == [("2026-11-30", Decimal("7.16"), Decimal("7.09"), Decimal("7.01"), Decimal("1184295")),
++                   ("2026-12-02", Decimal("4"), Decimal("4.65"), Decimal("6.8"), None)]   # NULL, not numeric 'NaN'
++    later = rates(("2026-12-02", 4.1, 4.65, 6.8, 900000.0))
++    assert push_interbank(pg, later, "2026-12-02") == 1
++    assert all_rows(pg, "SELECT on_rate, on_volume FROM interbank_rates WHERE trade_date = '2026-12-02'") == [
++        (Decimal("4.1"), Decimal("900000"))]
++
++
++def test_interbank_since_and_missing_column(pg):
++    f = rates(("2026-11-01", 1, 1, 1, 1), ("2026-11-02", 2, 2, 2, 2), drop=["doanh_so_lien_nh_on"])
++    assert push_interbank(pg, f, "2026-11-02") == 1
++    assert all_rows(pg, "SELECT trade_date::text, on_volume FROM interbank_rates") == [("2026-11-02", None)]
+diff --git a/tests/run.sh b/tests/run.sh
+index 9d9b791..72c680f 100755
+--- a/tests/run.sh
++++ b/tests/run.sh
+@@ -5,7 +5,7 @@
+ set -uo pipefail
+ cd "$(dirname "$0")/.."
+ LIGHT=(tests/prices tests/news tests/models/volcast tests/models/rangecast tests/fusion/test_board.py
+-       tests/fusion/test_stocksense.py tests/fusion/test_stocksense_news.py tests/fusion/test_news_contract.py
++       tests/fusion/test_stocksense.py tests/fusion/test_stocksense_news.py tests/fusion/test_stocksense_flows.py tests/fusion/test_news_contract.py
+        tests/fusion/test_news_snapshot.py tests/test_architecture.py tests/test_live_schedule.py tests/test_paths.py
+        tests/test_guardrails.py)
+ .venv/bin/python -m pytest -q "$@" "${LIGHT[@]}"; a=$?

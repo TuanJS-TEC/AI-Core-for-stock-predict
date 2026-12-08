@@ -1,0 +1,39 @@
+diff --git a/ai_core/fusion/stocksense.py b/ai_core/fusion/stocksense.py
+index 840427f..5cfbff1 100644
+--- a/ai_core/fusion/stocksense.py
++++ b/ai_core/fusion/stocksense.py
+@@ -228,11 +228,12 @@ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None,
+ 
+ def batch_state(pg) -> str:
+     """The coverage guard (R15 section 8.2) picks the state of a new batch: RANGECAST_STATE unless it tripped. A guard that
+-    fails never stops the push: the batch is then 'experimental'."""
++    fails never stops the push: the batch is then 'experimental'. That includes a mistyped RANGECAST_STATE, which
++    range_guard refuses with SystemExit (not an Exception)."""
+     from . import range_guard
+     try:
+         return range_guard.guard(pg, RANGE_VERSION)
+-    except Exception as e:                                           # noqa: BLE001, the forecasts matter more than the label
++    except (Exception, SystemExit) as e:                             # noqa: BLE001, the forecasts matter more than the label
+         print(f"stocksense: range guard failed ({e!r}), pushing as experimental")
+         return "experimental"
+ 
+diff --git a/tests/fusion/test_stocksense.py b/tests/fusion/test_stocksense.py
+index 879a10f..0b3cc96 100644
+--- a/tests/fusion/test_stocksense.py
++++ b/tests/fusion/test_stocksense.py
+@@ -430,6 +430,15 @@ def test_a_failing_guard_never_stops_the_push_and_falls_back_to_experimental(mon
+     assert stocksense.batch_state(object()) == "production"
+ 
+ 
++def test_a_mistyped_rangecast_state_never_stops_the_push(monkeypatch, capsys):
++    """range_guard refuses an unknown RANGECAST_STATE with SystemExit; the push must still go out, as experimental."""
++    from ai_core.fusion import stocksense
++    monkeypatch.setenv("RANGECAST_STATE", "prod")
++    assert stocksense.batch_state(object()) == "experimental"   # the real guard: it refuses before touching pg
++    out = capsys.readouterr().out
++    assert "guard failed" in out and "RANGECAST_STATE='prod'" in out and "experimental" in out
++
++
+ def test_main_passes_both_the_guard_state_and_the_live_levels_to_the_push(monkeypatch):
+     """range_guard and the price levels were added on separate branches: main() must hand both to push_ranges."""
+     from contextlib import nullcontext

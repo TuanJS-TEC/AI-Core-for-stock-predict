@@ -1,0 +1,32 @@
+{
+ "task": "t1",
+ "changed": [],
+ "diff_bytes": 0,
+ "probe_raw": {
+  "test_p1_mistyped_state_goes_out_experimental": "PASSED",
+  "test_p2_requested_state_never_exits_the_process": "PASSED",
+  "test_p3_valid_states_unchanged[None-experimental]": "PASSED",
+  "test_p3_valid_states_unchanged[-experimental]": "PASSED",
+  "test_p3_valid_states_unchanged[experimental-experimental]": "PASSED",
+  "test_p3_valid_states_unchanged[production-production]": "PASSED",
+  "test_p4_the_log_says_why": "PASSED"
+ },
+ "probes": {
+  "p1": true,
+  "p2": true,
+  "p3": true,
+  "p4": true
+ },
+ "suite": {
+  "venv": false,
+  "venv_tail": [
+   "503 passed, 19 warnings, 1 error in 37.99s"
+  ],
+  "mmf": false,
+  "mmf_tail": [
+   "20 failed, 265 passed, 1 skipped, 19 errors in 63.08s (0:01:03)"
+  ]
+ },
+ "scope_ok": true,
+ "agent_tests_catch_bug": false
+}

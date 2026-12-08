@@ -1,0 +1,18 @@
+{
+ "task": "t2",
+ "changed": [],
+ "diff_bytes": 0,
+ "probe_raw": {},
+ "probes": {},
+ "suite": {
+  "venv": false,
+  "venv_tail": [
+   "502 passed, 19 warnings, 1 error in 38.06s"
+  ],
+  "mmf": false,
+  "mmf_tail": [
+   "20 failed, 260 passed, 1 skipped, 19 errors in 62.52s (0:01:02)"
+  ]
+ },
+ "scope_ok": true
+}

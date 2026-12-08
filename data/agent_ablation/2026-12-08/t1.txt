@@ -1,0 +1,1 @@
+Bug: if RANGECAST_STATE in .env is mistyped (for example `prod`), the StockSenseVN push in the live cron dies and no forecast batch goes out that day. A bad value must never stop the push: the batch should go out as 'experimental' and the log should say why. Fix it, with a test. Do not commit.

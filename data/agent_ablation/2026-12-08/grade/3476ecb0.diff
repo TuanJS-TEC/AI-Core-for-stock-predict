@@ -1,0 +1,100 @@
+diff --git a/ai_core/fusion/range_guard.py b/ai_core/fusion/range_guard.py
+index da3b037..40e1b38 100644
+--- a/ai_core/fusion/range_guard.py
++++ b/ai_core/fusion/range_guard.py
+@@ -31,9 +31,10 @@ JOB_KEY = "rangecast.guard"
+ 
+ 
+ def requested_state() -> str:
++    """ValueError (not SystemExit) on an unknown value, so the push's `except Exception` falls back to experimental."""
+     value = os.environ.get("RANGECAST_STATE") or "experimental"
+     if value not in STATES:
+-        raise SystemExit(f"range_guard: RANGECAST_STATE={value!r}, expected one of {STATES}")
++        raise ValueError(f"range_guard: RANGECAST_STATE={value!r}, expected one of {STATES}")
+     return value
+ 
+ 
+@@ -163,13 +164,17 @@ def main(argv=None):
+         return
+     from ai_core.fusion.stocksense import connect
+     from ai_core.models.rangecast.rangecast import VERSION
++    try:
++        requested = requested_state()
++    except ValueError as e:
++        raise SystemExit(str(e)) from None
+     url = os.environ.get("STOCKSENSE_DATABASE_URL")
+     if not url:
+         raise SystemExit("range_guard: STOCKSENSE_DATABASE_URL not set")
+     with connect(url) as pg:
+         rows = served_rows(pg, VERSION)
+     cov = coverage(rows, load_closes({r["symbol"] for r in rows}))
+-    print(json.dumps({"version": VERSION, "requested": requested_state(), "latch": json.loads(LATCH.read_text()) if LATCH.exists() else None,
++    print(json.dumps({"version": VERSION, "requested": requested,"latch": json.loads(LATCH.read_text()) if LATCH.exists() else None,
+                       "coverage": cov, "would_trip": breaches(cov)}, indent=1, ensure_ascii=False))
+ 
+ 
+diff --git a/ai_core/fusion/stocksense.py b/ai_core/fusion/stocksense.py
+index 840427f..5d29b38 100644
+--- a/ai_core/fusion/stocksense.py
++++ b/ai_core/fusion/stocksense.py
+@@ -232,7 +232,7 @@ def batch_state(pg) -> str:
+     from . import range_guard
+     try:
+         return range_guard.guard(pg, RANGE_VERSION)
+-    except Exception as e:                                           # noqa: BLE001, the forecasts matter more than the label
++    except (Exception, SystemExit) as e:                             # noqa: BLE001, the forecasts matter more than the label
+         print(f"stocksense: range guard failed ({e!r}), pushing as experimental")
+         return "experimental"
+ 
+diff --git a/tests/fusion/test_range_guard.py b/tests/fusion/test_range_guard.py
+index 808e9cf..df2a337 100644
+--- a/tests/fusion/test_range_guard.py
++++ b/tests/fusion/test_range_guard.py
+@@ -113,10 +113,16 @@ def test_requested_state_defaults_to_experimental(value, monkeypatch):
+ 
+ def test_an_unknown_requested_state_is_refused(monkeypatch):
+     monkeypatch.setenv("RANGECAST_STATE", "prod")
+-    with pytest.raises(SystemExit):
++    with pytest.raises(ValueError, match="prod"):
+         G.requested_state()
+ 
+ 
++def test_the_status_command_exits_cleanly_on_an_unknown_requested_state(monkeypatch):
++    monkeypatch.setenv("RANGECAST_STATE", "prod")
++    with pytest.raises(SystemExit, match="RANGECAST_STATE='prod'"):
++        G.main(["status"])
++
++
+ # --- Postgres: the alert lands for every active admin, once per trip, with the outbox row of a verified channel.
+ DDL = """
+ CREATE TABLE users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), role text NOT NULL, is_active boolean NOT NULL DEFAULT true);
+diff --git a/tests/fusion/test_stocksense.py b/tests/fusion/test_stocksense.py
+index 879a10f..e27441c 100644
+--- a/tests/fusion/test_stocksense.py
++++ b/tests/fusion/test_stocksense.py
+@@ -430,6 +430,25 @@ def test_a_failing_guard_never_stops_the_push_and_falls_back_to_experimental(mon
+     assert stocksense.batch_state(object()) == "production"
+ 
+ 
++def test_a_mistyped_rangecast_state_never_stops_the_push(monkeypatch, capsys):
++    """RANGECAST_STATE=prod in .env: the real guard refuses it before touching the database, the batch goes out
++    experimental and the log names the bad value."""
++    from ai_core.fusion import stocksense
++    monkeypatch.setenv("RANGECAST_STATE", "prod")
++    assert stocksense.batch_state(object()) == "experimental"
++    out = capsys.readouterr().out
++    assert "guard failed" in out and "RANGECAST_STATE='prod'" in out and "experimental" in out
++
++
++def test_a_guard_that_exits_never_stops_the_push(monkeypatch):
++    from ai_core.fusion import range_guard, stocksense
++
++    def exits(*a, **k):
++        raise SystemExit("boom")
++    monkeypatch.setattr(range_guard, "guard", exits)
++    assert stocksense.batch_state(object()) == "experimental"
++
++
+ def test_main_passes_both_the_guard_state_and_the_live_levels_to_the_push(monkeypatch):
+     """range_guard and the price levels were added on separate branches: main() must hand both to push_ranges."""
+     from contextlib import nullcontext

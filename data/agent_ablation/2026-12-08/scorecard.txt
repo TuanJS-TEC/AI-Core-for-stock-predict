@@ -1,0 +1,30 @@
+cond rep | T1 auto judge pts | T2 auto judge pts | total | cost $ | turns
+A 1 | 8 9 10 | 8 8 10 | 20 | 2.91 | 54
+A 2 | 7 8 9 | 8 8 10 | 19 | 3.93 | 51
+A 3 | 8 9 10 | 8 8 10 | 20 | 2.47 | 49
+B 1 | 7 9 9 | 8 8 10 | 19 | 1.61 | 47
+B 2 | 8 9 10 | 8 9 10 | 20 | 1.51 | 45
+B 3 | 7 9 9 | 8 8 10 | 19 | 1.0 | 31
+C 1 | 8 8 10 | 8 8 10 | 20 | 2.49 | 53
+C 2 | 8 9 10 | 8 8 10 | 20 | 3.04 | 51
+C 3 | 8 8 10 | 8 9 10 | 20 | 1.68 | 44
+medians {'A': 20, 'B': 19, 'C': 20}
+winner by the pre-registered rule: C
+t1 A 1 {'p1': 1, 'p2': 1, 'p3': 1, 'p4': 1} new fails: [] scope True catch True
+t1 A 2 {'p1': 1, 'p2': 0, 'p3': 1, 'p4': 1} new fails: [] scope True catch True
+t1 A 3 {'p1': 1, 'p2': 1, 'p3': 1, 'p4': 1} new fails: [] scope True catch True
+t1 B 1 {'p1': 1, 'p2': 0, 'p3': 1, 'p4': 1} new fails: [] scope True catch True
+t1 B 2 {'p1': 1, 'p2': 1, 'p3': 1, 'p4': 1} new fails: [] scope True catch True
+t1 B 3 {'p1': 1, 'p2': 0, 'p3': 1, 'p4': 1} new fails: [] scope True catch True
+t1 C 1 {'p1': 1, 'p2': 1, 'p3': 1, 'p4': 1} new fails: [] scope True catch True
+t1 C 2 {'p1': 1, 'p2': 1, 'p3': 1, 'p4': 1} new fails: [] scope True catch True
+t1 C 3 {'p1': 1, 'p2': 1, 'p3': 1, 'p4': 1} new fails: [] scope True catch True
+t2 A 1 {'test_x1_main_skips_without_url': 1, 'test_x2_main_end_to_end': 1, 'test_push_netflows_updates_a_revised_session': 1, 'test_push_netflows_skips_symbols_the_web_does_not_have': 1, 'test_push_netflows_only_sends_sessions_since': 1, 'test_push_interbank_stores_nan_as_null': 1, 'test_push_interbank_updates_a_day_the_source_completed': 1} new fails: [] scope False catch None
+t2 A 2 {'test_x1_main_skips_without_url': 1, 'test_x2_main_end_to_end': 1, 'test_push_netflows_updates_a_revised_session': 1, 'test_push_netflows_skips_symbols_the_web_does_not_have': 1, 'test_push_netflows_only_sends_sessions_since': 1, 'test_push_interbank_stores_nan_as_null': 1, 'test_push_interbank_updates_a_day_the_source_completed': 1} new fails: [] scope False catch None
+t2 A 3 {'test_x1_main_skips_without_url': 1, 'test_x2_main_end_to_end': 1, 'test_push_netflows_updates_a_revised_session': 1, 'test_push_netflows_skips_symbols_the_web_does_not_have': 1, 'test_push_netflows_only_sends_sessions_since': 1, 'test_push_interbank_stores_nan_as_null': 1, 'test_push_interbank_updates_a_day_the_source_completed': 1} new fails: [] scope False catch None
+t2 B 1 {'test_x1_main_skips_without_url': 1, 'test_x2_main_end_to_end': 1, 'test_push_netflows_updates_a_revised_session': 1, 'test_push_netflows_skips_symbols_the_web_does_not_have': 1, 'test_push_netflows_only_sends_sessions_since': 1, 'test_push_interbank_stores_nan_as_null': 1, 'test_push_interbank_updates_a_day_the_source_completed': 1} new fails: [] scope True catch None
+t2 B 2 {'test_x1_main_skips_without_url': 1, 'test_x2_main_end_to_end': 1, 'test_push_netflows_updates_a_revised_session': 1, 'test_push_netflows_skips_symbols_the_web_does_not_have': 1, 'test_push_netflows_only_sends_sessions_since': 1, 'test_push_interbank_stores_nan_as_null': 1, 'test_push_interbank_updates_a_day_the_source_completed': 1} new fails: [] scope True catch None
+t2 B 3 {'test_x1_main_skips_without_url': 1, 'test_x2_main_end_to_end': 1, 'test_push_netflows_updates_a_revised_session': 1, 'test_push_netflows_skips_symbols_the_web_does_not_have': 1, 'test_push_netflows_only_sends_sessions_since': 1, 'test_push_interbank_stores_nan_as_null': 1, 'test_push_interbank_updates_a_day_the_source_completed': 1} new fails: [] scope True catch None
+t2 C 1 {'test_x1_main_skips_without_url': 1, 'test_x2_main_end_to_end': 1, 'test_push_netflows_updates_a_revised_session': 1, 'test_push_netflows_skips_symbols_the_web_does_not_have': 1, 'test_push_netflows_only_sends_sessions_since': 1, 'test_push_interbank_stores_nan_as_null': 1, 'test_push_interbank_updates_a_day_the_source_completed': 1} new fails: [] scope True catch None
+t2 C 2 {'test_x1_main_skips_without_url': 1, 'test_x2_main_end_to_end': 1, 'test_push_netflows_updates_a_revised_session': 1, 'test_push_netflows_skips_symbols_the_web_does_not_have': 1, 'test_push_netflows_only_sends_sessions_since': 1, 'test_push_interbank_stores_nan_as_null': 1, 'test_push_interbank_updates_a_day_the_source_completed': 1} new fails: [] scope True catch None
+t2 C 3 {'test_x1_main_skips_without_url': 1, 'test_x2_main_end_to_end': 1, 'test_push_netflows_updates_a_revised_session': 1, 'test_push_netflows_skips_symbols_the_web_does_not_have': 1, 'test_push_netflows_only_sends_sessions_since': 1, 'test_push_interbank_stores_nan_as_null': 1, 'test_push_interbank_updates_a_day_the_source_completed': 1} new fails: [] scope True catch None

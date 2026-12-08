@@ -2,7 +2,7 @@
 
 Listed companies must file one when quarterly after-tax profit moves >= 10% vs the same quarter last year; it is the
 issuer's narrative of WHY, which is what we score. The listing and attachment endpoints are the JSON API behind
-hsx.vn (undocumented, see docs/source_terms.md); the PDFs are mostly scans, so text comes from OCR when the PDF has
+hsx.vn (undocumented, see docs/news/source_terms.md); the PDFs are mostly scans, so text comes from OCR when the PDF has
 no real text layer.
 """
 import json

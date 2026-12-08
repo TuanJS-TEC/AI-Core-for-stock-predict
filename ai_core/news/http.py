@@ -6,7 +6,7 @@ import urllib.robotparser
 from urllib.error import HTTPError
 from urllib.parse import urlparse
 
-UA = "NLPModuleResearchBot/0.1 (duckmeme13@gmail.com)"  # identifiable, per docs/source_terms.md
+UA = "NLPModuleResearchBot/0.1 (duckmeme13@gmail.com)"  # identifiable, per docs/news/source_terms.md
 log = logging.getLogger(__name__)
 
 

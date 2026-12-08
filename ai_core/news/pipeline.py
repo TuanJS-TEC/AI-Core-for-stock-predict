@@ -127,7 +127,7 @@ def sentiment_vs_price(c, quotes, model_version, cutoff=None):
     """Join each quoted symbol's live sentiment snapshot with what its price actually did this session.
 
     A MONITORING view, not a backtest. The model has no measured ability to predict either the sign or the
-    magnitude of these moves (docs/model_report.md: every text ablation AUC sits within noise of 0.5), so
+    magnitude of these moves (docs/news/model_report.md: every text ablation AUC sits within noise of 0.5), so
     `same_sign` is co-movement to watch, never an accuracy score.
     """
     from datetime import datetime, timezone

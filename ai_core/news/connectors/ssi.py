@@ -1,6 +1,6 @@
 """SSI iBoard price board: live quotes, for comparing model sentiment against what the price actually did.
 
-Research use at a polite rate, same policy as the news sources (docs/source_terms.md). Quotes are market data,
+Research use at a polite rate, same policy as the news sources (docs/news/source_terms.md). Quotes are market data,
 not article text, so nothing here is redistributed content - but the endpoint is undocumented and may change,
 so `quotes()` fails loudly rather than returning partial rows.
 """

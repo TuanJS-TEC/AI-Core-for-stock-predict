@@ -1,7 +1,7 @@
 """Target-specific passage selection: sentences mentioning the target (+ context), plus title if it concerns the target."""
 INPUT_FORMAT_VERSION = "v1"
 # v1 (2026-10-29): title-only links take the lead sentence(s). Bumped WITHOUT re-annotation/retraining (plan decision);
-# annotation samples keep their v0 text. See docs/model_report.md "Passage format v1".
+# annotation samples keep their v0 text. See docs/news/model_report.md "Passage format v1".
 MAX_CHARS = 1200              # coarse cap; the tokenizer truncates at 256 tokens anyway
 SHORT_WORDS = 8
 

@@ -4,7 +4,7 @@ from ai_core import paths
 ROOT = paths.ROOT
 
 STOCK_DIR = paths.PRICES                 # canonical prices: the newer copy, kept current by ai_core/prices/sync.py
-# 20 tickers: prices (data/prices) and news (data/news/nlp.db) for all; app/trial_forecast use the same list
+# 20 tickers: prices (data/prices) and news (data/news/nlp.db) for all; trial_forecast uses the same list
 UNIVERSE = "ACB BID CTG FPT GAS HDB HPG MBB MSN MWG NVL SSI STB TCB VCB VHM VIC VNM VPB VRE".split()
 HORIZONS = (2, 5)
 DECISION_VERSION = "decision-v1-trend"        # fusion_decision rows (ai_core.fusion.live)

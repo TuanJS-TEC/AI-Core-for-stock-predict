@@ -4,7 +4,7 @@ RETIRED from jobs/live_update.sh (PR 3 of the web-only cleanup, docs/runtime.md)
 table; the news shipped with a forecast comes from ai_core.fusion.news_snapshot. Kept for old data and a way back.
 
 The row is a trend label, not a trade signal: LONG = tăng, AVOID = giảm, NO_TRADE = đi ngang (the table's CHECK only
-allows these names; the app shows the Vietnamese words). Flat comes from volcast (p_strong < 0.5: the move is expected
+allows these names). Flat comes from volcast (p_strong < 0.5: the move is expected
 to stay under the day's cross-sectional median), up/down from the direction model's P(UP) vs P(DOWN). That model was
 NO-GO as a trading rule (docs/reports/direction_report.md), so up/down carries no proven edge. The news snapshot does
 not change the label; `reason` only says whether it agrees with it.

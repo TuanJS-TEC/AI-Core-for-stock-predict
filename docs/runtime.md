@@ -106,10 +106,10 @@ commit của PR này (bảng `news_snapshot` để lại cũng không ảnh hư�
 
 `jobs/live_update.sh` không còn chạy `volcast predict`, `fusion.live` và `news.cli quotes`. Trong khung 15:00–16:00
 ngày thường còn ba bước: `rangecast predict`, `fusion.news_snapshot`, `fusion.stocksense`. Đánh dấu ngừng dùng:
-Streamlit (`fusion/app.py`, có cảnh báo trên đầu trang), `fusion/live.py`, `fusion/shadow.py`. Không xóa source, bảng
+Streamlit (`fusion/app.py`, đã xóa hẳn cùng `fusion/board.py` ngày 2026-12-19), `fusion/live.py`, `fusion/shadow.py`. Không xóa source, bảng
 SQLite hay model bundle.
 
-- `market_quote` ngừng tích lũy. Nơi đọc duy nhất trong repo là `volcast.live_bars` và Streamlit. Đây là giá SSI chụp
+- `market_quote` ngừng tích lũy. Nơi đọc duy nhất trong repo là `volcast.live_bars`. Đây là giá SSI chụp
   tại thời điểm chạy: khoảng thời gian không thu sẽ **không lấy bù được**.
 - `vol_forecast` và `fusion_decision` dừng ở phiên cuối trước khi merge. Báo cáo shadow của bảng quyết định (cần 40
   phiên) không có thêm dữ liệu.

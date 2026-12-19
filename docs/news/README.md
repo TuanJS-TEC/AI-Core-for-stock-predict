@@ -1,6 +1,6 @@
 # News (ai_core.news)
 
-Since the 2026-11 restructure the code lives in `ai_core/news` (forecasters in `ai_core/models/volcast`, the app in `ai_core/fusion/app.py`); data lives in `data/news/` (nlp.db, models, tessdata, reports, annotation csv); reference files in `config/`. Run the commands below from the repo root with `.venv/bin/python`; tests are in `tests/{news,models/volcast}`.
+Since the 2026-11 restructure the code lives in `ai_core/news` (forecasters in `ai_core/models/volcast`); data lives in `data/news/` (nlp.db, models, tessdata, reports, annotation csv); reference files in `config/`. Run the commands below from the repo root with `.venv/bin/python`; tests are in `tests/{news,models/volcast}`.
 
 Financial-news NLP subsystem: news -> company -> target-specific passage -> sentiment -> point-in-time text features
 for T+2/T+5 forecasting. Design/plan: `docs/`, spec of timestamps and features: `docs/temporal_spec.md`.
@@ -31,7 +31,7 @@ python -c "import pandas as pd, vnfinancialdata as vnf; pd.concat([vnf.load(e, s
 python -m ai_core.models.volcast.fundamentals --check                         # parsed full-year % vs audited BCTC (vnfinancialdata)
 python -c "from ai_core.models.volcast.fundamentals import annual; print(annual(['VCB','FPT']))"   # yearly BCTC (vnfinancialdata, HF, public)
 python -m ai_core.models.volcast.trial_forecast --fund ; python -m ai_core.models.volcast.walk_forward --skip-nlp --fund   # + earnings features
-python -m ai_core.models.volcast.volcast train --test-end 2026-10-30 ; python -m ai_core.models.volcast.volcast predict   # T+2/T+5 volatility forecast (confidence-gated) -> tab "Dự báo biến động"
+python -m ai_core.models.volcast.volcast train --test-end 2026-10-30 ; python -m ai_core.models.volcast.volcast predict   # T+2/T+5 volatility forecast (confidence-gated)
 # --test-end 2026-10-30 keeps fold C frozen for the pre-registered comparisons (docs/model_report.md); without it fold C grows with new data
 ```
 
@@ -46,6 +46,5 @@ thresholds: baseline H > 0.888, PhoBERT H > 0.571, both ~73% coverage at 0.85 ac
 Add `-v` / `-vv` to any command for fetch, link, passage and probability logs.
 `quotes` logs one line per symbol - sentiment, abstain/weak share, matched price, move, move vs an equal-weight
 market proxy - and is the monitoring view for sentiment against real prices. It measures CO-MOVEMENT, not accuracy:
-the text features have no measured forecasting power (see `docs/news/model_report.md`). UI (retired, the cron no longer feeds it, see `docs/runtime.md`): `streamlit run ai_core/fusion/app.py`,
-tabs "Theo mã CK", "Sentiment vs Giá SSI" and "Dự báo biến động".
+the text features have no measured forecasting power (see `docs/news/model_report.md`).
 Never tune on the `eval` stream.

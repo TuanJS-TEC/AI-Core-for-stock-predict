@@ -4,7 +4,7 @@
 # Usage, from anywhere: tests/run.sh [extra pytest args]
 set -uo pipefail
 cd "$(dirname "$0")/.."
-LIGHT=(tests/prices tests/news tests/models/volcast tests/models/rangecast tests/fusion/test_board.py
+LIGHT=(tests/prices tests/news tests/models/volcast tests/models/rangecast
        tests/fusion/test_stocksense.py tests/fusion/test_stocksense_news.py tests/fusion/test_news_contract.py
        tests/fusion/test_news_snapshot.py tests/test_architecture.py tests/test_live_schedule.py tests/test_paths.py
        tests/test_guardrails.py)

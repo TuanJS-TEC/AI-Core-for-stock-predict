@@ -19,16 +19,15 @@ from urllib.parse import quote, urlencode
 from .base import ParsedDoc
 
 SOURCE = "hose"
-NEWS = "https://api.hsx.vn/n/api/v1/1/news"              # /1 = Vietnamese
-MEDIA = "https://api.hsx.vn/m/api/v1/1/mediafiles/1"     # /1 = attachments of a news item
-STATIC = "https://staticfile.hsx.vn"                     # filePath "~/Uploads/..." is relative to this host
+NEWS = "https://api.hsx.vn/n/api/v1/1/news"
+MEDIA = "https://api.hsx.vn/m/api/v1/1/mediafiles/1"
+STATIC = "https://staticfile.hsx.vn"
 CATE = "tin-tuc/tin-to-chuc-niem-yet"
-PREFILTERED = True        # discover() already keeps only tracked tickers; the title matcher would drop VND/HCM/GAS
-MAX_PAGES = 6             # ponytail: an explanation is 1-4 pages; a full BCTC attached by mistake would cost minutes of OCR
+PREFILTERED = True
+MAX_PAGES = 6
 TESSDATA = paths.NEWS / "tessdata"
 
 _DOC = re.compile(r"giải trình.*(kqkd|kết quả kinh doanh|lnst|lợi nhuận|bctc|báo cáo tài chính)", re.I)
-# the cover page's uppercase heading; the explanation itself often says "Về việc công bố thông tin" in lowercase
 _COVER = re.compile(r"C[ÔÓO]NG\s+B[ỐÓO]\s+TH[ÔO]NG\s+TIN")
 _START = re.compile(r"như\s+sau\s*:", re.I)
 _PROFIT = re.compile(r"lợi\s+nhuận", re.I)
@@ -62,8 +61,6 @@ def fetch_parse(fetcher, url) -> ParsedDoc:
             if (f.get("fileType") or "").lower() == ".pdf"]
     body = "\n".join(filter(None, (narrative(pdf_pages(p)) for p in pdfs)))
     published = datetime.fromtimestamp(int(d["postedDate"]), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    # ponytail: only the first PDF is kept as the raw object; a filing with separate consolidated/parent files
-    # still has both narratives in `body`
     return ParsedDoc(SOURCE, url, "financial_narrative", d.get("title") or "", body, published, None,
                      pdfs[0] if pdfs else b"")
 
@@ -75,8 +72,6 @@ def pdf_pages(pdf: bytes) -> list:
         f.write_bytes(pdf)
         run = lambda *a: subprocess.run(a, capture_output=True, text=True, timeout=180, check=True).stdout
         pages = run("pdftotext", "-l", str(MAX_PAGES), str(f), "-").split("\f")
-        # a scan's only text layer is the digital-signature stamp (~300 letters); a typed page has thousands.
-        # A layer with a broken font map ("cONc NGHTEP") has the letters but no Vietnamese diacritics: OCR it too.
         letters = "".join(ch for ch in "".join(pages) if ch.isalpha())
         if len(letters) >= 800 * max(1, len([p for p in pages if p.strip()])) and _vi_share(letters) >= 0.08:
             return pages
@@ -90,19 +85,19 @@ def pdf_pages(pdf: bytes) -> list:
 def narrative(pages: list) -> str:
     """Keep the explanation itself: drop the CBTT cover letter, the letterhead, figure tables and the sign-off."""
     if len(pages) > 1 and _COVER.search(pages[0][:1500]) and not _START.search(pages[0]):
-        pages = pages[1:]          # cover page is boilerplate addressed to the regulators
+        pages = pages[1:]
     text = "\n".join(pages)
     if m := _START.search(text):
         text = text[m.end():]
-    elif m := _PROFIT.search(text):   # no "như sau:": start at the first line about profit, not the letterhead
+    elif m := _PROFIT.search(text):
         text = text[text.rfind("\n", 0, m.start()) + 1:]
-    if m := _END.search(text):        # searched only after the start: a 2-page cover has its own "Trân trọng"
+    if m := _END.search(text):
         text = text[:m.start()]
     keep = [ln.strip() for ln in text.splitlines()
             if len(ln.strip()) >= 12 and ln.count("|") < 2 and not _SIGNATURE.search(ln)
-            and sum(ch.isalpha() for ch in ln) / len(ln.strip()) >= 0.5      # table rows are digits and pipes
-            and (len(ln.strip()) < 30 or _vi_share(ln) >= 0.03)]             # English half of bilingual filings
-    return re.sub(r"\s+", " ", " ".join(keep)).strip()   # OCR breaks lines mid-sentence
+            and sum(ch.isalpha() for ch in ln) / len(ln.strip()) >= 0.5
+            and (len(ln.strip()) < 30 or _vi_share(ln) >= 0.03)]
+    return re.sub(r"\s+", " ", " ".join(keep)).strip()
 
 
 def _vi_share(text: str) -> float:

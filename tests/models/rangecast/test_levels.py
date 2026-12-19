@@ -34,7 +34,7 @@ def _rows(realized):
 
 
 def test_grade():
-    assert L.grade(_rows([0.23, 0.50, 0.77]))["outcome"] == "PASS"       # exactly 3 points is inside
+    assert L.grade(_rows([0.23, 0.50, 0.77]))["outcome"] == "PASS"
     assert L.grade(_rows([0.20, 0.54, 0.80]))["outcome"] == "FAIL"
     assert L.grade(_rows([np.nan, 0.50, 0.80]))["outcome"] == "INVALID"
     assert L.grade(_rows([0.20, 0.50, 0.80])[:5])["outcome"] == "INVALID"
@@ -47,7 +47,7 @@ def test_compute_takes_levels_from_calib_and_measures_on_eval():
     base = L.compute(fr, [fold])
     assert [(r["h"], r["p"]) for r in base["pooled"]] == [(h, p) for h in R.HORIZONS for p in L.P]
     assert len(base["by_fold"]) == 6 and all(np.isfinite(r["mean_r"]) for r in base["by_fold"])
-    for f in fr.values():                              # move only the eval block: the levels' z must not move
+    for f in fr.values():
         f.iloc[480:, :4] = f.iloc[480:, :4].mul(np.exp(np.linspace(0, 0.5, len(f) - 480)), axis=0)
     after = L.compute(fr, [fold])
     assert [r["z"] for r in after["by_fold"]] == pytest.approx([r["z"] for r in base["by_fold"]])
@@ -71,7 +71,7 @@ def test_live_levels_use_the_bundle_calibration_and_refuse_moved_history():
     fr = _many(10, 500)
     cut = {s: f.iloc[:480] for s, f in fr.items()}
     b = R.train_bundle(cut)
-    got = L.live_levels(fr, b)                          # sessions after the cutoff are ignored
+    got = L.live_levels(fr, b)
     assert got == L.live_levels(cut, b) and set(got) == set(R.HORIZONS)
     for h, z in got.items():
         assert b[h]["z"][0] < z[0] < z[1] < z[2] < b[h]["z"][1]
@@ -84,7 +84,7 @@ def test_live_levels_use_the_bundle_calibration_and_refuse_moved_history():
 
 @pytest.mark.parametrize("change", [{"bundle_sha256": "x"}, {"model_version": "v0"}, {"z": {"2": [1, 0, -1], "5": [-1, 0, 1]}}, {"band": {"2": [-1.3, 1.2]}},
                                     {"z": {"2": [-1, 0, 1]}}, "not json", None,
-                                    {"z": {"2": [-5, 0, 5], "5": [-5, 0, 5]}},                      # outside the band quantiles
+                                    {"z": {"2": [-5, 0, 5], "5": [-5, 0, 5]}},
                                     {"z": {"2": [-1, 0, 10 ** 400], "5": [-1, 0, 1]}}, "[" * 100000])
 def test_load_levels_gives_nothing_unless_the_file_matches_the_bundle(tmp_path, change):
     bundle = tmp_path / "b.joblib"

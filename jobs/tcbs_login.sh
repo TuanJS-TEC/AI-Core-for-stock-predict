@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# Hỏi OTP TCBS khi phiên thiếu hoặc còn dưới MARGIN_H giờ; còn đủ hạn thì im lặng.
-#   tcbs_login.sh           hỏi OTP nếu cần (chỉ khi có terminal; tối đa 3 lần nhập)
-#   tcbs_login.sh --check   không hỏi gì: in số giờ còn lại, thoát 1 nếu thiếu/dưới ngưỡng (dùng cho cron)
-# Gắn vào ~/.bashrc:  [[ $- == *i* ]] && /home/administrator/TLS/tuanhm@linux/AI_Core/jobs/tcbs_login.sh
+
 MARGIN_H=${MARGIN_H:-6}
-export VNSTOCK_OAPI_SESSION_BACKEND=file    # keyring bị khoá thì vnstock treo; phiên lưu file 600
+export VNSTOCK_OAPI_SESSION_BACKEND=file
 f="${VNSTOCK_OAPI_STATE_DIR:-$HOME/.local/state/vnstock-oapi}/sessions/tcbs-default.json"
 
 hours_left() {
@@ -19,10 +16,12 @@ if [[ $1 == --check ]]; then
 fi
 enough "$left" && exit 0
 [[ -t 0 && -t 1 ]] || exit 0
+vn="${VENV_6X:-$HOME/.venv_6x}/bin/vnstock"
+[[ -x $vn ]] || { echo "tcbs: thiếu $vn; tạo lại: python3 -m venv ~/.venv_6x && ~/.venv_6x/bin/pip install -r requirements/vnstock6.txt" >&2; exit 1; }
 
 printf 'Phiên TCBS %s. Nhập OTP (Ctrl+C để bỏ qua).\n' "$([[ $left == 0 ]] && echo 'chưa có hoặc đã hết hạn' || printf 'còn %.1f giờ' "$left")"
-cd "$(dirname "$0")/.." || exit 1   # vnstock chỉ đọc .env ở thư mục hiện tại; không thấy TCBS_API_KEY thì quay sang keyring (khoá → treo)
+cd "$(dirname "$0")/.." || exit 1  
 for _ in 1 2 3; do
-  "${VENV_6X:-$HOME/.venv_6x}/bin/vnstock" auth tcbs && exit 0
+  "$vn" auth tcbs && exit 0
 done
 echo 'Không mở được phiên TCBS; chạy lại jobs/tcbs_login.sh khi cần.' >&2

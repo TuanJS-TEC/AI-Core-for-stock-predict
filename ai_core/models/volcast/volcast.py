@@ -25,16 +25,14 @@ from .trial_forecast import CLOSE_UTC
 from .walk_forward import FOLDS, _split
 
 FEATS = ["ret1", "ret5", "ret20", "vol10", "vol20", "ma20", "range", "vz", "mret1", "mret5"] + fundamentals.BCTC
-VERSION = "volcast-v2.2"   # v1 = price only; v2 adds BCTC; v2.1 = Wilson-bound gate + purge/seam/sort fixes;
-# v2.2 = v2.1 retrained 2026-11-10 after the numpy fix (2.2.6 -> 2.3.5): the v2.1 bundle had all BCTC features 0 because
-# numpy 2.2.6 on Python 3.14 corrupted pandas unstack labels; kept as data/models/volcast-v2.1-bctc0.joblib.
+VERSION = "volcast-v2.2"
 BUNDLE = str(paths.NEWS / "models/volcast.joblib")
 REPORT = str(paths.NEWS / "reports/volcast_report.json")
 HORIZONS = (2, 5)
 COLS = ["date", "symbol", "close", "high", "low", "volume"]
-STOCK_DIR = paths.PRICES   # the one canonical price source (the sync keeps it current)
-SYMBOLS = "ACB FPT GAS HPG MBB MSN MWG SSI STB TCB VCB VIC VNM VPB VRE".split()   # live set; new files in STOCK_DIR do not change it
-RET_BAND = 0.072   # exchange daily limit is 7% (+ price rounding); a bigger daily move means a corporate action or a calendar gap
+STOCK_DIR = paths.PRICES
+SYMBOLS = "ACB FPT GAS HPG MBB MSN MWG SSI STB TCB VCB VIC VNM VPB VRE".split()
+RET_BAND = 0.072
 
 
 def load_history(stock_dir=STOCK_DIR, symbols=None):
@@ -57,19 +55,16 @@ def live_bars(c):
     q["date"] = pd.to_datetime(q["trading_date"], format="%Y%m%d")
     t = pd.to_datetime(q["fetched_at"], utc=True).dt.tz_localize(None)
     q = q[t >= q["date"] + pd.Timedelta(hours=CLOSE_UTC.hour)].assign(t=t)
-    q = q.sort_values("t").drop_duplicates(["symbol", "date"], keep="last")  # last ROW: groupby.last() would splice earlier non-nulls over NULLs
+    q = q.sort_values("t").drop_duplicates(["symbol", "date"], keep="last")
     ref = pd.to_numeric(q.ref_price, errors="coerce") / 1000
     q = q.assign(close=q.matched_price / 1000, high=q.highest / 1000, low=q.lowest / 1000, ref=ref.where(ref > 0))
-    return q[COLS + ["ref"]].astype({"close": float, "high": float, "low": float, "volume": float, "ref": float})  # empty table reads as object
+    return q[COLS + ["ref"]].astype({"close": float, "high": float, "low": float, "volume": float, "ref": float})
 
 
 def bars(c, stock_dir=STOCK_DIR, symbols=None):
     """History wins on a shared (symbol, date): it is the vendor's final bar, live is our own last read."""
-    # ponytail: sessions missed by both sources (22-23/10 at the seam, 28/10 machine off) are skipped, not reindexed: live
-    # ret1 comes from the exchange ref so it stays a one-session return, but rolling windows hold fewer calendar days
-    # and the skipped sessions' returns are lost from ret5/ret20/ma20. Upgrade: backfill the bars if a source appears.
     h, lv = load_history(stock_dir, symbols), live_bars(c)
-    lv = lv[lv.symbol.isin(h.symbol.unique())]   # tickers outside the history universe would skew mret*, the label median, predictions
+    lv = lv[lv.symbol.isin(h.symbol.unique())]
     df = pd.concat([h, lv], ignore_index=True)
     df = df.drop_duplicates(["symbol", "date"], keep="first")
     return df.sort_values(["symbol", "date"]).reset_index(drop=True)
@@ -80,10 +75,10 @@ def add_features(df, bctc=None):
     bctc: fundamentals.bctc_features() output, loaded from data/bctc.parquet when None."""
     df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
     df["ret1"] = df.groupby("symbol").close.pct_change(1)
-    if "ref" in df:   # live rows: the exchange ref is the previous session's close adjusted for corporate actions
+    if "ref" in df:
         live = df.ref > 0
         df.loc[live, "ret1"] = df.close[live] / df.ref[live] - 1
-    df["adj"] = (1 + df.ret1.fillna(0)).groupby(df.symbol).cumprod()   # price index, continuous across live ex-dates
+    df["adj"] = (1 + df.ret1.fillna(0)).groupby(df.symbol).cumprod()
     g = df.groupby("symbol")
     df["ret5"], df["ret20"] = g.adj.pct_change(5), g.adj.pct_change(20)
     df["vol10"] = g.ret1.transform(lambda x: x.rolling(10).std())
@@ -114,7 +109,7 @@ def pick_threshold(conf, ok, min_acc=0.65, min_n=50):
     least min_n calls, else None. The point accuracy just reaching min_acc (v2) regressed to ~0.57 on test in fold C."""
     o = np.argsort(-conf, kind="stable")
     cs, k = conf[o], np.arange(1, len(conf) + 1)
-    edge = np.r_[cs[1:] != cs[:-1], True]   # a threshold keeps every tied row, so only cut between distinct values
+    edge = np.r_[cs[1:] != cs[:-1], True]
     lb = np.array([wilson(a, n)[0] for a, n in zip(np.cumsum(ok[o]), k)])
     good = np.flatnonzero(edge & (k >= min_n) & (lb >= min_acc))
     return float(cs[good[-1]]) if len(good) else None
@@ -142,8 +137,8 @@ def walk(df, h, folds=FOLDS, hold=None, feats=None):
     Strong (y=1) means the ticker's |forward return| beats the day's cross-sectional median.
     hold=SYMBOL (leave-one-ticker-out): train/val/refit without that symbol, test on that symbol's rows only. Labels and
     mret* still come from the full cross-section (that is what the live model sees on the day)."""
-    y, feats = f"y{h}", FEATS if feats is None else feats   # feats: another feature list on the same harness (news_fusion)
-    d = tf.add_targets(df.assign(close=df.adj), h, "absmove").dropna(subset=feats)   # adj: labels across ex-dates too
+    y, feats = f"y{h}", FEATS if feats is None else feats
+    d = tf.add_targets(df.assign(close=df.adj), h, "absmove").dropna(subset=feats)
     out = []
     for name, *dates in folds:
         tr, va, trva, te = _split(d, h, *dates)
@@ -293,7 +288,7 @@ def main(argv=None):
     if cmd in ("eval", "train"):
         w = _walks(df, folds)
         _print(w)
-        if cmd == "train":   # eval only prints: writing the report here would desync it from the live bundle
+        if cmd == "train":
             write_report([r for h in HORIZONS for r in w[h]])
             os.makedirs(os.path.dirname(BUNDLE), exist_ok=True)
             joblib.dump({"version": VERSION, **{h: fit_live(df, h, w[h][-1]) for h in HORIZONS}}, BUNDLE)

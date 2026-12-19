@@ -14,10 +14,8 @@ RATIOS = ["q_ep", "q_np_yoy", "q_np_accel", "q_roe", "q_roa", "q_de", "q_gross_m
 QFUND_FEATS = [*RATIOS, "q_np_yoy_fresh", "q_fresh", "q_has_bctc", "q_is_bank"]
 QBINARY = ["q_fresh", "q_has_bctc", "q_is_bank"]
 RATIO_CLIP = 5.0; DE_CLIP = 20.0; GROWTH_CLIP = 2.0
-MAX_AGE = pd.Timedelta(days=150)     # one reporting cycle plus a late filing: a missed quarter must not carry the one before
-FRESH = 5                            # sessions a statement counts as "just published"
-# VCI field codes: net sales, gross profit, profit attributable to the parent; current assets, total assets, liabilities,
-# current liabilities, equity, paid-in capital (par 10,000 VND -> shares)
+MAX_AGE = pd.Timedelta(days=150)
+FRESH = 5
 IS = {"isa3": "rev", "isa5": "gp", "isa22": "np"}
 BS = {"bsa1": "ca", "bsa53": "ta", "bsa54": "debt", "bsa55": "cl", "bsa78": "eq", "bsa80": "paid_in"}
 KEY = ["ticker", "yearReport", "lengthReport"]
@@ -74,7 +72,7 @@ def add_quarter(rows, calendar=None, ratios=None):
     m["q_de"] = de
     m[RATIOS] = m[RATIOS].where(ok, 0.0).fillna(0.0)
     cal = pd.DatetimeIndex(np.sort(rows["as_of_session"].unique()) if calendar is None else calendar)
-    age = cal.searchsorted(m["as_of_session"]) - cal.searchsorted(m["available_at"].fillna(cal[0]))   # sessions since first usable
+    age = cal.searchsorted(m["as_of_session"]) - cal.searchsorted(m["available_at"].fillna(cal[0]))
     m["q_fresh"] = (ok & (age < FRESH)).astype(float)
     m["q_np_yoy_fresh"] = m["q_np_yoy"] * m["q_fresh"]
     m["q_has_bctc"] = ok.astype(float)
@@ -91,7 +89,7 @@ def fetch(out=None, delay=3.5):
         parts = []
         for s in C.TICKERS:
             parts.append(V.Finance(symbol=s, period="quarter", show_log=False)._get_report(report_type=rt, mode="raw", limit=10_000))
-            time.sleep(delay)                                   # guest limit: 20 calls a minute
+            time.sleep(delay)
         d = pd.concat(parts, ignore_index=True).dropna(axis=1, how="all")
         d.to_parquet(out / f"bctc_quarter_vci_{rt}.parquet")
         print(rt, d.shape, int(d["yearReport"].min()), int(d["yearReport"].max()), flush=True)

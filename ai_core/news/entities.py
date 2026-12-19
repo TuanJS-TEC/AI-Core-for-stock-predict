@@ -7,11 +7,9 @@ from pathlib import Path
 from ai_core import paths
 
 COMPANIES_CSV = paths.CONFIG / "companies.csv"
-# Symbols that are also ordinary words/places/currency: need "cổ phiếu/mã/CP" right before them.
-LIST_ARTICLE_MIN = 4      # articles linking >= this many companies are treated as market-level
+LIST_ARTICLE_MIN = 4
 AMBIGUOUS_SYMBOLS = {"VND", "HCM", "GAS"}
 _CTX_BEFORE = re.compile(r"(cổ phiếu|mã|\bcp|chứng khoán)\s*$", re.I)
-# 40 chars before a mention: a bank named as where an account sits, or a company name used as a development's name
 _ACCOUNT_BEFORE = re.compile(r"(tài khoản( mở)?( tại)?|chuyển (tiền|khoản)( vào| qua)?)\s*$", re.I)
 _PLACE_BEFORE = re.compile(r"\b(tại|ở)(\s+(biệt thự|căn hộ|dự án|khu đô thị|nhà))?\s*$", re.I)
 _STOCK_CTX = re.compile(r"cổ phiếu|\bmã\b|\bcp\b|hose|hnx|upcom|công ty|ngân hàng|tập đoàn", re.I)
@@ -29,10 +27,10 @@ class Mention:
 class Link:
     entity_id: str
     symbol: str
-    relation: str          # direct | ambiguous | market (list article); 'sector' not implemented
+    relation: str
     matching_score: float
     in_title: bool
-    mentions: list = field(default_factory=list)  # body mentions (offsets into body)
+    mentions: list = field(default_factory=list)
 
 
 def load_aliases(path=COMPANIES_CSV):
@@ -43,7 +41,7 @@ def load_aliases(path=COMPANIES_CSV):
 class Linker:
     def __init__(self, rows):
         self.symbol = {r["entity_id"]: r["symbol"] for r in rows}
-        self.pats = []  # (entity_id, alias, regex, valid_from, valid_to, is_ambiguous_symbol)
+        self.pats = []
         for r in rows:
             a = r["alias"]
             sym = r["alias_type"] == "symbol"
@@ -67,7 +65,7 @@ class Linker:
                     continue
                 nxt = text[m.end():m.end() + 30].split(None, 1)
                 if _PLACE_BEFORE.search(before) and text[m.end():m.end() + 1].isspace() and nxt and nxt[0][0].isupper():
-                    continue      # "tại Vinhomes Riverside": a place, not the company
+                    continue
                 out.append(Mention(eid, m.start(), m.end(), alias))
         return sorted(set(out), key=lambda m: (m.start, m.end))
 
@@ -83,7 +81,7 @@ class Linker:
             score = 0.5 * bool(t) + 0.3 * min(n, 3) / 3 + 0.2 * ctx
             out.append(Link(eid, self.symbol[eid], "direct" if (t or n >= 2) else "ambiguous",
                             round(score, 3), bool(t), b))
-        if len(out) >= LIST_ARTICLE_MIN:   # rate tables, VN30 lists, roundups: not about any single company
+        if len(out) >= LIST_ARTICLE_MIN:
             for l in out:
                 l.relation = "market"
         return sorted(out, key=lambda l: -l.matching_score)

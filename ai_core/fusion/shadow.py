@@ -24,9 +24,9 @@ from ai_core import paths
 from . import config as C
 from . import live
 from .prices import load_prices
-from ai_core.news import storage                               # noqa: E402
-from ai_core.models.volcast import fundamentals, volcast        # noqa: E402
-from ai_core.models.volcast import trial_forecast as tf         # noqa: E402
+from ai_core.news import storage
+from ai_core.models.volcast import fundamentals, volcast
+from ai_core.models.volcast import trial_forecast as tf
 
 MIN_SESSIONS = 40
 REPORT = Path(volcast.REPORT)

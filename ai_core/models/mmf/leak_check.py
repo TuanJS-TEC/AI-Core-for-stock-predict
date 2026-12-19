@@ -10,7 +10,7 @@ from . import evaluate as E, experiment as X, train as TR
 from ai_core.prices.data import build_panel
 from ai_core.prices.splits import folds_from_config
 
-KIND = "lstm"; SEED = 59    # one encoder and one seed for every fold, not the locked kinds or the 5-seed ensemble
+KIND = "lstm"; SEED = 59
 HEADER = ["h", "fold", "AUC Tăng/Giảm, nhãn thật", "AUC nhãn xáo trộn: trung bình", "độ lệch chuẩn", "min", "max", "log-loss nhãn xáo trộn"]
 
 
@@ -21,7 +21,7 @@ def _score(b, device, max_epochs):
     t, _ = X.calibrate(b, z["calib"])
     y, p = b.samples["eval"].y, E.apply_temperature(z["eval"], t)
     sc = E.scores(y, p)
-    if b.label_kind == "mag":      # two classes: AUC of strong vs weak
+    if b.label_kind == "mag":
         return roc_auc_score(y == 1, p[:, 1] / (p[:, 0] + p[:, 1])), sc["logloss"]
     return sc["auc_up_down"], sc["logloss"]
 

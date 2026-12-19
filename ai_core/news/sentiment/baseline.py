@@ -17,7 +17,7 @@ def class_weights(labels, kind):
         raise ValueError(f"unknown class-weight kind {kind!r}")
     if kind == "balanced":
         return "balanced"
-    n = len(labels)  # kind == "sqrt"
+    n = len(labels)
     return {c: (n / labels.count(c)) ** 0.5 for c in set(labels)}
 
 
@@ -56,7 +56,7 @@ class Baseline:
         proba = self.model.predict_proba(texts)
         idx = {c: i for i, c in enumerate(self.model.classes_)}
         out = [tuple(float(row[idx[l]]) if l in idx else 0.0 for l in LABELS) for row in proba]
-        if self.prior == (1.0, 1.0, 1.0):  # skip: keeps v1 bundles bit-identical
+        if self.prior == (1.0, 1.0, 1.0):
             return out
         out = [tuple(p * w for p, w in zip(r, self.prior)) for r in out]
         return [tuple(p / sum(r) for p in r) for r in out]

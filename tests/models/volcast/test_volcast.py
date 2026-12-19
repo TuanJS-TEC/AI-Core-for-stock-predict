@@ -76,7 +76,7 @@ def test_pick_threshold():
     assert volcast.pick_threshold(conf, ok) == 0.2
     assert volcast.pick_threshold(conf, ok, min_n=80) is None
     assert volcast.pick_threshold(conf, np.zeros(100, bool)) is None
-    assert volcast.pick_threshold(np.full(50, 0.3), np.arange(50) < 33) is None   # 0.66 point, bound ~0.52
+    assert volcast.pick_threshold(np.full(50, 0.3), np.arange(50) < 33) is None
 
 
 def test_wilson():
@@ -111,7 +111,7 @@ class _Const:
 def _live_df():
     df = _bars(60)
     df["date"] = df.groupby("symbol").date.transform(lambda s: pd.bdate_range(end="2026-10-28", periods=len(s)))
-    df = df[~((df.symbol == "BBB") & (df.date == "2026-10-28"))]   # BBB stops a day early
+    df = df[~((df.symbol == "BBB") & (df.date == "2026-10-28"))]
     return volcast.add_features(df, NO_BCTC)
 
 
@@ -159,7 +159,7 @@ def test_rule_score_is_symmetric_around_half():
     te = pd.DataFrame({"date": pd.Timestamp("2026-01-05"), "vol10": [0.01, 0.02, 0.03, 0.04, 0.05]})
     r = volcast._rule_score(te)
     assert np.isclose(r.max() - 0.5, 0.5 - r.min()) and r.min() < 0.5 < r.max()
-    te = pd.DataFrame({"date": pd.Timestamp("2026-01-05"), "vol10": [0.01, 0.01, 0.03]})   # ties must not break symmetry
+    te = pd.DataFrame({"date": pd.Timestamp("2026-01-05"), "vol10": [0.01, 0.01, 0.03]})
     r = volcast._rule_score(te)
     assert np.isclose(r.max() - 0.5, 0.5 - r.min())
 
@@ -179,17 +179,17 @@ def test_walk_rows_carry_rule_ci():
 def test_dividend_seam_fixes_live_ret1_only():
     df = _bars(30)
     df["ref"] = np.nan
-    a = df.index[(df.symbol == "AAA")][-1]           # last AAA row = a live ex-dividend day
-    df.loc[a, "close"] = df.loc[a - 1, "close"] * 0.7 # raw close vs unadjusted prior: -30%
-    df.loc[a, "ref"] = df.loc[a, "close"] / 1.01      # exchange ref (adjusted prior close): +1% on the day
-    b = df.index[(df.symbol == "BBB")][-1]            # history row (ref NaN) with a real -30% move
+    a = df.index[(df.symbol == "AAA")][-1]
+    df.loc[a, "close"] = df.loc[a - 1, "close"] * 0.7
+    df.loc[a, "ref"] = df.loc[a, "close"] / 1.01
+    b = df.index[(df.symbol == "BBB")][-1]
     df.loc[b, "close"] = df.loc[b - 1, "close"] * 0.7
     out = volcast.add_features(df, NO_BCTC).set_index(["symbol", "date"])
     assert out.loc[("AAA", df.loc[a, "date"]), "ret1"] == pytest.approx(0.01)
     assert out.loc[("BBB", df.loc[b, "date"]), "ret1"] == pytest.approx(-0.3)
-    aaa = out.loc["AAA"]                              # the fix must land before vol10 is computed
+    aaa = out.loc["AAA"]
     assert aaa.vol10.iloc[-1] == pytest.approx(aaa.ret1.iloc[-10:].std())
-    assert aaa.ret5.iloc[-1] == pytest.approx((1 + aaa.ret1.iloc[-5:]).prod() - 1)   # level features skip the jump too
+    assert aaa.ret5.iloc[-1] == pytest.approx((1 + aaa.ret1.iloc[-5:]).prod() - 1)
     assert abs(aaa.ma20.iloc[-1]) < 0.15
 
 
@@ -213,7 +213,7 @@ def test_walk_honours_folds():
     assert [r["fold"] for r in out] == ["A"]
 
 
-def test_pick_threshold_keeps_wilson_bound():   # regression test, passes before and after Task 4
+def test_pick_threshold_keeps_wilson_bound():
     for seed in range(20):
         rng = np.random.default_rng(seed)
         conf = rng.uniform(0, 0.5, 2000)
@@ -239,18 +239,18 @@ FEATS_AB = pd.DataFrame({"symbol": ["AAA", "BBB"], "available_at": pd.Timestamp(
 def test_perm_feats_moves_whole_series_between_symbols_and_keeps_dates():
     f = pd.concat([FEATS_AB, FEATS_AB.assign(available_at=pd.Timestamp("2026-04-01"), bc_roe=[0.9, 0.8])], ignore_index=True)
     out = volcast._perm_feats(f, ["AAA", "BBB", "CCC"], np.random.default_rng(3))
-    assert sorted(out.available_at) == sorted(f.available_at)   # dates are not shuffled
-    assert out[out.symbol == "AAA"].bc_size.tolist() != f[f.symbol == "AAA"].bc_size.tolist()   # fixed seed 3: a series changed owner
-    for s, g in out.groupby("symbol"):   # each series is intact: one source symbol's rows with their own dates
+    assert sorted(out.available_at) == sorted(f.available_at)
+    assert out[out.symbol == "AAA"].bc_size.tolist() != f[f.symbol == "AAA"].bc_size.tolist()
+    for s, g in out.groupby("symbol"):
         src = [t for t in ("AAA", "BBB") if (f[f.symbol == t].drop(columns="symbol").reset_index(drop=True)
                .equals(g.drop(columns="symbol").sort_values("available_at").reset_index(drop=True)))]
         assert len(src) == 1
 
 
-VOLS = dict(zip("ABCDE", [0.01, 0.02, 0.03, 0.04, 0.05]))   # planted signal: a ticker's volatility decides |move| vs the median
+VOLS = dict(zip("ABCDE", [0.01, 0.02, 0.03, 0.04, 0.05]))
 FOLD = [("A", "2025-10-01", "2026-02-01", "2026-03-01", "2026-06-01")]
 FEATS_VOL = pd.DataFrame({"symbol": list(VOLS), "available_at": pd.Timestamp("2025-09-01"), "bc_np_yoy": 0.0, "bc_roe": 0.1,
-                          "bc_lev": np.arange(5) / 5, "bc_size": np.arange(5) * 1.0})   # BCTC encodes the vol rank
+                          "bc_lev": np.arange(5) / 5, "bc_size": np.arange(5) * 1.0})
 
 
 @pytest.fixture
@@ -267,7 +267,7 @@ def firing(monkeypatch):
 
 
 def test_walk_hold_trains_without_the_symbol_and_tests_only_on_it(firing, monkeypatch):
-    orig, seen = dict(volcast.MODELS), []   # (kind, symbols in X): X keeps df's index, so it maps back to the symbols
+    orig, seen = dict(volcast.MODELS), []
     def spy(kind):
         class M:
             def __init__(self): self.m = orig[kind]()
@@ -280,9 +280,9 @@ def test_walk_hold_trains_without_the_symbol_and_tests_only_on_it(firing, monkey
     seen.clear()
     out = volcast.walk(firing, 2, FOLD, hold="C")[0]
     fits = [x for x in seen if isinstance(x, set)]
-    assert fits and all("C" not in x for x in fits)   # train, val and the train+val refit never see C
+    assert fits and all("C" not in x for x in fits)
     assert out["test_n"] > 0 and out["test_n"] < full["test_n"]
-    assert [x[1] for x in seen if isinstance(x, tuple)][-1] == {"C"}   # the final scoring batch is C only
+    assert [x[1] for x in seen if isinstance(x, tuple)][-1] == {"C"}
 
 
 def test_bctc_check_scores_perm_and_loto(firing):
@@ -290,14 +290,14 @@ def test_bctc_check_scores_perm_and_loto(firing):
     assert {"real", "perm", "loto"} <= set(out) and len(out["perm"]) == 2
     assert out["real_calls"] == 1 and out["perm_calls"] == [1, 1] and not out["degenerate"]
     assert set(out["loto"]) == set(VOLS) and all(n > 0 and 0 <= out["loto"][s] <= 1 for s, n in out["loto_n"].items())
-    assert out["real"] != 0.5 and all(p != 0.5 for p in out["perm"])      # a model fired
-    assert out["real"] != out["perm"][0]                                    # shuffled BCTC no longer carries the signal
-    assert out["perm"] == volcast.bctc_check(firing, 2, FOLD, n_perm=2, bctc=FEATS_VOL)["perm"]   # seeded
+    assert out["real"] != 0.5 and all(p != 0.5 for p in out["perm"])
+    assert out["real"] != out["perm"][0]
+    assert out["perm"] == volcast.bctc_check(firing, 2, FOLD, n_perm=2, bctc=FEATS_VOL)["perm"]
 
 
 def test_bctc_check_flags_degenerate_bctc(firing):
     assert volcast.bctc_check(firing, 2, FOLD, n_perm=1, bctc=FEATS_VOL)["degenerate"] is False
-    other = FEATS_VOL.assign(symbol=[f"X{i}" for i in range(5)])   # the incident: a BCTC table whose tickers match none of ours
+    other = FEATS_VOL.assign(symbol=[f"X{i}" for i in range(5)])
     dead = volcast.add_features(firing[["date", "symbol", "close", "high", "low", "volume"]], other)
     d = volcast.bctc_check(dead, 2, FOLD, n_perm=2, bctc=other)
     assert d["degenerate"] is True and len(set(d["perm"])) == 1 and d["perm"][0] == d["real"]
@@ -315,4 +315,4 @@ def test_print_bctc_applies_the_rule(capsys, monkeypatch):
     monkeypatch.setattr(volcast.fundamentals, "bctc_features", lambda: FEATS_AB)
     volcast._print_bctc(df, [("A", "2025-10-01", "2026-02-01", "2026-03-01", "2026-06-01")], n_perm=2)
     out = capsys.readouterr().out
-    assert "6-cell: real=" in out and "conclusion: INVALID" in out and "CCC" in out   # random walk: no BCTC live, no call
+    assert "6-cell: real=" in out and "conclusion: INVALID" in out and "CCC" in out

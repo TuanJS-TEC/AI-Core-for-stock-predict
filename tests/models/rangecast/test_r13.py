@@ -16,7 +16,6 @@ from tests.models.rangecast.test_rangecast import _frames
 NO_HOLIDAYS = np.array([], "datetime64[D]")
 
 
-# --- bootstrap ------------------------------------------------------------------------------------------------------
 def test_blocks_never_cross_a_fold():
     lengths, rng = [25, 40, 30], np.random.default_rng(1)
     for _ in range(500):
@@ -53,7 +52,6 @@ def test_fold_block_diff_rejects_a_date_in_two_folds():
         X.fold_block_diff(np.zeros(80), np.zeros(80), d, ["a"] * 40 + ["b"] * 40, n=10)
 
 
-# --- pairing and counting -------------------------------------------------------------------------------------------
 def _pairs(shift=0.0, n=60, symbols=("ACB", "FPT")):
     rows = [(s, day, "A", 2, 0.01, 0.02 + shift) for s in symbols for day in _dates(n)]
     return pd.DataFrame(rows, columns=["symbol", "as_of_session", "fold", "h", "r", "pb"])
@@ -75,10 +73,10 @@ def test_compare_subset_averages_symbols_of_a_day_together():
 
 
 @pytest.mark.parametrize("break_it", [
-    lambda a: pd.concat([a, a.iloc[:1]]),                       # duplicate key
-    lambda a: a.iloc[1:],                                        # a row only on one side
-    lambda a: a.assign(pb=a.pb.where(a.index != 0)),             # NaN loss
-    lambda a: a.assign(r=a.r.where(a.index != 0, 0.5)),          # different realised return
+    lambda a: pd.concat([a, a.iloc[:1]]),
+    lambda a: a.iloc[1:],
+    lambda a: a.assign(pb=a.pb.where(a.index != 0)),
+    lambda a: a.assign(r=a.r.where(a.index != 0, 0.5)),
 ])
 def test_compare_subset_refuses_bad_pairs(break_it):
     with pytest.raises(ValueError):
@@ -94,7 +92,6 @@ def test_pair_sets_count_every_eligible_key():
         X.pair_sets(pd.Series([True], pd.Index(["a"])), pd.Series([True], pd.Index(["b"])))
 
 
-# --- grade ----------------------------------------------------------------------------------------------------------
 def _metrics():
     counts = {"eligible": 1000, "emitted": 1000, "scored": 1000}
     both = {2: dict(counts), 5: dict(counts)}
@@ -117,7 +114,7 @@ def test_grade_pass():
 
 
 @pytest.mark.parametrize("change,outcome", [
-    (lambda m: m["g1"].update(d5_hi=0.0001), "FAIL"),                 # only "có lưu ý"
+    (lambda m: m["g1"].update(d5_hi=0.0001), "FAIL"),
     (lambda m: m["g1"].update(cov2=0.84), "FAIL"),
     (lambda m: m["g2"]["expansion16"].update({5: 0.7499}), "FAIL"),
     (lambda m: m["g2"]["production15"].update({2: 0.75}), "PASS"),
@@ -127,7 +124,7 @@ def test_grade_pass():
     (lambda m: m["g4"][2].update(both=980, only15=20), "PASS"),
     (lambda m: m["counts"]["har31"]["expansion16"][5].update(emitted=975, scored=975), "FAIL"),
     (lambda m: m["counts"]["har31"]["production15"][2].update(emitted=980, scored=980), "PASS"),
-    (lambda m: m["counts"]["har15"]["production15"][2].update(emitted=500, scored=500), "PASS"),   # 15-arm rate: reported only
+    (lambda m: m["counts"]["har15"]["production15"][2].update(emitted=500, scored=500), "PASS"),
     (lambda m: m["counts"]["har31"]["production15"][2].update(emitted=980, scored=979), "INVALID"),
     (lambda m: m["counts"]["har15"]["production15"][5].update(scored=999), "INVALID"),
     (lambda m: (m["g3"].update({2: 1.0}), m["counts"]["har31"]["production15"][2].update(scored=999)), "INVALID"),
@@ -143,14 +140,13 @@ def test_grade_keeps_the_verdict_text():
     assert out["gates"]["G1"] == {"ok": False, "verdict": "Dùng được, có lưu ý"}
 
 
-# --- the pipeline on synthetic frames -------------------------------------------------------------------------------
 N = 520
 
 
 def _u31():
     fr = {s: _frames(n=N, syms=("AAA",), seed=i)["AAA"] for i, s in enumerate(PC.UNIVERSE31)}
-    fr["SHB"].iloc[400:, :4] *= 1.10                 # a jump inside an eval block
-    fr["FPT"].iloc[430, :4] = np.nan                 # a missing session inside an eval block
+    fr["SHB"].iloc[400:, :4] *= 1.10
+    fr["FPT"].iloc[430, :4] = np.nan
     return fr
 
 
@@ -178,7 +174,7 @@ def test_eligible_does_not_depend_on_what_the_model_emits(computed):
     fr, out = computed
     e = out["elig31"]
     shb = e[(e.symbol == "SHB") & (~e.emit)]
-    assert len(shb) > 0                              # eligible rows after the jump that live would not emit stay counted
+    assert len(shb) > 0
     assert (e[e.symbol == "SHB"].groupby("h").size() > e[(e.symbol == "SHB") & e.emit].groupby("h").size()).all()
 
 
@@ -189,7 +185,6 @@ def test_pair_sets_cover_the_eligible_keys_of_production15(computed):
         assert sum(c.values()) == out["metrics"]["counts"]["har31"]["production15"][h]["eligible"]
 
 
-# --- the single run -------------------------------------------------------------------------------------------------
 def _snapshot(tmp_path):
     d = tmp_path / "stage"
     d.mkdir()

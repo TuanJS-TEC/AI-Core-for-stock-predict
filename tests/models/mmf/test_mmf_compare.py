@@ -61,7 +61,7 @@ def test_stack_calib_probabilities_are_out_of_fold():
     p = pd.concat([fake(a, "A", 1.0) for a in ("dl_price", "dl_fund", "dl_text")])
     a = C.stack(p, "A")
     cal = a[a.block == "calib"]
-    first = cal.iloc[: len(cal) // 5][["symbol", "as_of_session"]]      # first contiguous block of the cross-fit
+    first = cal.iloc[: len(cal) // 5][["symbol", "as_of_session"]]
     hit = p.set_index(["symbol", "as_of_session"]).index.isin(first.set_index(["symbol", "as_of_session"]).index) & (p.block == "calib").to_numpy()
     q = p.copy(); q.loc[hit, "y_true"] = (q.loc[hit, "y_true"] + 1) % 3
     b = C.stack(q, "A")
@@ -94,8 +94,8 @@ def test_partial_run_reports_but_lock_refuses(tmp_path):
 
 def test_mid_fold_partial_run_skips_missing_sides(tmp_path):
     d = _run_dir(tmp_path / "run", "A")
-    _run_dir(d, "B", arms=MC.BASELINES)                          # fold B: baselines only
-    _run_dir(d, "C", arms=list(MC.BASELINES) + list(C.UNIMODAL) + ["fusion_concat"])   # fold C: no ablations yet
+    _run_dir(d, "B", arms=MC.BASELINES)
+    _run_dir(d, "C", arms=list(MC.BASELINES) + list(C.UNIMODAL) + ["fusion_concat"])
     out = C.write_report(d, tmp_path / "r.md").read_text()
     t = C.tables(C._all_preds(d))
     assert t["r1"]["skipped"].iloc[0] == "B" and t["r1"]["n_folds"].iloc[0] == 2
@@ -162,8 +162,8 @@ def test_r4_picks_v2_by_calib_and_compares_on_eval():
     v2 = [split("gbm_price@ext", f, 2.0, 0.0) for f in "ABC"] + [split("logit_price@ext", f, 0.0, 2.0) for f in "ABC"]
     r4 = C.tables(pd.concat(v1 + v2))["r4"]
     assert list(r4["so_sanh"]) == ["v2 so với baseline", "v2 so với dl_price"]
-    assert (r4["a"] == "A=gbm_price@ext B=gbm_price@ext C=gbm_price@ext").all()      # picked on calib
-    assert (r4["mean"] > 0).all() and (r4["n_folds"] == 3).all()                      # and it loses on eval
+    assert (r4["a"] == "A=gbm_price@ext B=gbm_price@ext C=gbm_price@ext").all()
+    assert (r4["mean"] > 0).all() and (r4["n_folds"] == 3).all()
     assert r4["b"].iloc[1] == "A=dl_price B=dl_price C=dl_price"
 
 

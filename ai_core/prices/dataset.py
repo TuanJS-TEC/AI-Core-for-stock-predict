@@ -20,7 +20,7 @@ _FEAT_COLS = [*FEATURES, "flag_hl_equal"]
 def _features(panel: Panel) -> dict[str, pd.DataFrame]:
     """Đặc trưng theo mã trên lịch phiên (không điền, không bỏ dòng)."""
     if panel.ohlcv is None:
-        panel.on_calendar("")  # ném đúng ValueError của Panel
+        panel.on_calendar("")
     frames = {s: panel.on_calendar(s) for s in sorted(panel.ohlcv)}
     market = market_features(frames)
     return {s: compute(f, market) for s, f in frames.items()}
@@ -41,5 +41,5 @@ def build_dataset(panel: Panel, h: int) -> pd.DataFrame:
 
 
 def inference_features(panel: Panel) -> pd.DataFrame:
-    feats = {s: f.iloc[[-1]] for s, f in _features(panel).items()}  # f is indexed by panel.calendar
+    feats = {s: f.iloc[[-1]] for s, f in _features(panel).items()}
     return _long(feats)[["symbol", "as_of_session", *_FEAT_COLS, "features_ok"]]

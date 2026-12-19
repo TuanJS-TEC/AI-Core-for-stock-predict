@@ -90,7 +90,7 @@ def run_fold(panel, h, fold, kind, device, seeds=C.SEEDS, max_epochs=C.MAX_EPOCH
             t = E.fit_temperature(np.concatenate([z[k] for k in FIT]), y_fit)
             ps.append({k: E.apply_temperature(z[k], t) for k in BLOCKS})
         emit(arm, {k: np.mean([p[k] for p in ps], axis=0) for k in BLOCKS})
-    n_tune = len(b.blocks["tune"])      # baselines only know "calib" and "eval": hand them tune + calib as one block
+    n_tune = len(b.blocks["tune"])
     bl = {"train": b.blocks["train"], "calib": pd.concat([b.blocks["tune"], b.blocks["calib"]]), "eval": b.blocks["eval"]}
     for name in BASE:
         p = B.predict_baseline(name, bl, b.scaled, b.frame)
@@ -98,7 +98,6 @@ def run_fold(panel, h, fold, kind, device, seeds=C.SEEDS, max_epochs=C.MAX_EPOCH
     return pd.concat(out, ignore_index=True)
 
 
-# --- scoring --------------------------------------------------------------------------------------------------------
 def _decide(g):
     """Official decision per row; alpha is constant within a (fold, arm)."""
     pred = np.empty(len(g), dtype=int)

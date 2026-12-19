@@ -14,9 +14,9 @@ from ai_core.prices.data import build_panel
 from ai_core.prices.splits import Fold
 
 LOCK_FILE = C.REPORTS / "mmf_lock.json"
-LOCK_V2_FILE = C.REPORTS / "mmf_lock_v2.json"      # optional: the v2 price model scored in the same single run (R4)
+LOCK_V2_FILE = C.REPORTS / "mmf_lock_v2.json"
 EARLY_VERDICT = "Chưa đủ phiên để kết luận (chạy sớm)"
-NEWS_MIN_RATIO = 0.25      # eval share of rows with news, against calib, below which the news pipeline is suspect
+NEWS_MIN_RATIO = 0.25
 STEP7 = (f"Step 7, the owner decides. h2 and h5 mature at different times: run each h once it has its own {C.HOLDOUT_MIN} matured sessions, "
          "e.g. `.venv_mmf/bin/python -m ai_core.models.mmf.holdout --h 2` first and `--h 5` a few sessions later. "
          "When docs/reports/mmf_lock_v2.json exists, refresh and freeze the aux data first and pass `--aux-dir` (see docs/mmf_thu_nghiem.md). "
@@ -81,7 +81,7 @@ def _simulations(preds, b, fusion):
 
 def _markdown(path, b, entry, preds, cmp, early, v2=None, aux_id=None):
     """Markdown report (Vietnamese) of one h: sample, R1-R3, every arm, leak alarms, the recommendation rule, per symbol."""
-    t = CP.tables(preds)        # verdicts of its R1-R3 are unused: they ask for every dev fold
+    t = CP.tables(preds)
     ev, fusion = b.blocks["eval"], entry["fusion"]
     n_days = ev["as_of_session"].nunique()
     lines = [
@@ -125,7 +125,6 @@ def _rows(panel, h):
 
 def _bundle(panel, h, rows):
     """Fold F bundle whose eval block holds every matured holdout session."""
-    # label_end_date.max(), not the last as_of: split_samples purges a label ending after the fold, which would drop h sessions
     fold = Fold("F", *map(pd.Timestamp, C.FINAL_FOLD[1:]), rows["label_end_date"].max())
     return X.fold_bundle(panel, h, fold)
 
@@ -173,7 +172,7 @@ def run(h, panel, guard_dir=C.REPORTS, early=False, device="cuda", aux=None):
                        "early": early, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}, indent=2)
     for g in _guards(guard_dir, h):
         g.parent.mkdir(parents=True, exist_ok=True)
-        with open(g, "x") as f:   # "x": a concurrent run stops here too
+        with open(g, "x") as f:
             f.write(body)
     return write_report(h, panel, guard_dir)
 
@@ -187,7 +186,7 @@ def write_report(h, panel, guard_dir=C.REPORTS):
     if guard["dataset_id"] != panel.dataset_id:
         raise ValueError(f"h{h}: dữ liệu {panel.dataset_id} khác dữ liệu lúc chạy {guard['dataset_id']}: dùng đúng dataset đó")
     entry, early = load_lock()[str(h)], guard["early"]
-    b = _bundle(panel, h, _rows(panel, h))   # ponytail: rebuilds the frames so run and recovery share one path, text features are cached
+    b = _bundle(panel, h, _rows(panel, h))
     preds = CP.add_stack(CP.load_h(_run_dir(guard["dataset_id"]), h))
     v2 = guard.get("v2")
     return _markdown(Path(guard_dir) / f"mmf_holdout_h{h}.md", b, entry, preds, _comparisons(preds, entry, early, v2), early, v2, guard.get("aux_id"))

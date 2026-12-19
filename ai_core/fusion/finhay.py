@@ -14,7 +14,7 @@ import os
 import time
 import urllib.request
 from datetime import date, timedelta
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 
 import pandas as pd
@@ -32,7 +32,7 @@ def _key():
 
 
 def get(path, **params):
-    """GET one endpoint -> `data`. Waits out 429 (budget is weight per minute) and retries 5xx."""
+    """GET one endpoint -> `data`. Waits out 429 (budget is weight per minute) and retries 5xx and timeouts."""
     url = f"{BASE}/{path}" + (f"?{urlencode(params)}" if params else "")
     req = urllib.request.Request(url, headers={"X-API-Key": _key(), "Accept": "application/json"})
     for attempt in range(4):
@@ -45,6 +45,11 @@ def get(path, **params):
             wait = int(e.headers.get("Retry-After") or 5 * (attempt + 1))
             log.warning("%s -> HTTP %d, retry in %ds", path, e.code, wait)
             time.sleep(wait)
+        except (TimeoutError, URLError) as e:
+            if attempt == 3:
+                raise
+            log.warning("%s -> %s, retry in %ds", path, e, 5 * (attempt + 1))
+            time.sleep(5 * (attempt + 1))
 
 
 def upsert(path, new, keys):
@@ -61,9 +66,9 @@ def netflow_rows(symbol, investor, data):
     d = pd.DataFrame(data["points"])
     if d.empty:
         return d
-    assert data["resolution"] == "day", data["resolution"]   # 6m/1y are monthly sums, not sessions
+    assert data["resolution"] == "day", data["resolution"]   
     d = d.rename(columns={"period": "date"}).drop(columns="sessions")
-    d["date"] = pd.to_datetime(d["date"])                     # tz-naive midnight, the ai_core.fusion.prices key
+    d["date"] = pd.to_datetime(d["date"])                    
     return d.assign(symbol=symbol, investor=investor)
 
 
@@ -78,14 +83,14 @@ def sync_interbank():
     path = OUT / "interbank_vn.parquet"
     stop = pd.read_parquet(path)["date"].max().date() - timedelta(days=30) if path.exists() else date(1990, 1, 1)
     to, parts = date.today(), []
-    while to > stop:                                          # one call spans at most 1,098 days
+    while to > stop:                                          
         frm = max(stop, to - timedelta(days=1097))
         d = pd.DataFrame(get("macro/interbank-rates/vn", **{"from": frm.isoformat(), "to": to.isoformat()}))
         if d.empty:
             break
-        parts.append(d.dropna(axis=1, how="all"))           # old chunks lack some tenors entirely
+        parts.append(d.dropna(axis=1, how="all"))           
         to = frm - timedelta(days=1)
-    d = pd.concat(parts, ignore_index=True).rename(columns={"ngay": "date"})   # live fields are Vietnamese, not the documented names
+    d = pd.concat(parts, ignore_index=True).rename(columns={"ngay": "date"})  
     d["date"] = pd.to_datetime(d["date"])
     out = upsert(path, d, ["date"])
     log.info("interbank_vn: %d rows, %s .. %s", len(out), out["date"].min().date(), out["date"].max().date())

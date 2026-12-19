@@ -36,8 +36,8 @@ from ai_core.models.rangecast.rangecast import VERSION as RANGE_VERSION, band
 from ai_core.prices.config import UNIVERSE31
 
 LABEL = {"LONG": "up", "AVOID": "down", "NO_TRADE": "hold"}
-SINCE_DAYS = 10   # the cron only pushes recent dates: older batches stay as StockSenseVN keeps them
-RANGE_STATES = ("experimental", "production")   # StockSenseVN shows the "mô hình thử nghiệm" note for the first
+SINCE_DAYS = 10
+RANGE_STATES = ("experimental", "production")
 
 
 def to_forecast(row) -> dict | None:
@@ -69,8 +69,6 @@ def push(sq, pg, version: str = C.DECISION_VERSION, since: str | None = None) ->
         if not fs:
             continue
         with pg.transaction():
-            # The no-op DO UPDATE only makes RETURNING give the id of an existing batch; its timestamp moves below,
-            # and only when this run adds a forecast to it.
             (batch,) = pg.execute(
                 """INSERT INTO market_batches (data_date, batch_completed_at, model_version, state, source_status)
                    VALUES (%s, now(), %s, 'experimental', 'ai_core')
@@ -92,8 +90,6 @@ def push(sq, pg, version: str = C.DECISION_VERSION, since: str | None = None) ->
             if added:
                 pg.execute("UPDATE market_batches SET batch_completed_at = now() WHERE id = %s", (batch,))
             inserted += added
-            # Label shares on the overview count T+5 labels, as StockSenseVN's own mocks/market.js does. Breadth columns
-            # are only its fallback when the price board is empty, so they stay 0.
             pg.execute("""INSERT INTO market_summary (batch_id, advances, nochanges, declines, labels_up, labels_hold, labels_down)
                           SELECT %(b)s, 0, 0, 0, count(*) FILTER (WHERE label = 'up'), count(*) FILTER (WHERE label = 'hold'),
                                  count(*) FILTER (WHERE label = 'down')
@@ -106,10 +102,7 @@ def push(sq, pg, version: str = C.DECISION_VERSION, since: str | None = None) ->
     return inserted
 
 
-COVERAGE = 0.8      # the band is the central 80% (rangecast.Q)
-# Longest quiet spell of the news pipeline before its snapshots stop being trusted. In the 30 days to 2026-11-26 the gaps
-# between scored articles stayed under 23 h, apart from one 47 h outage.
-# ponytail: one global heartbeat, so a single failing source goes unnoticed; use per-source collector health if that matters
+COVERAGE = 0.8
 NEWS_IDLE_H = 24
 
 
@@ -213,7 +206,6 @@ def push_ranges(sq, pg, version: str = RANGE_VERSION, since: str | None = None, 
             if added:
                 pg.execute("UPDATE market_batches SET batch_completed_at = now() WHERE id = %s", (batch,))
             inserted += added
-            # Level shares on the overview count the T+5 rows, like the label shares of `push`.
             pg.execute("""INSERT INTO market_summary (batch_id, advances, nochanges, declines, labels_up, labels_hold, labels_down,
                                                       vol_low, vol_normal, vol_high)
                           SELECT %(b)s, 0, 0, 0, 0, 0, 0, count(*) FILTER (WHERE risk_level = 'low'),
@@ -232,7 +224,7 @@ def batch_state(pg) -> str:
     from . import range_guard
     try:
         return range_guard.guard(pg, RANGE_VERSION)
-    except Exception as e:                                           # noqa: BLE001, the forecasts matter more than the label
+    except Exception as e:
         print(f"stocksense: range guard failed ({e!r}), pushing as experimental")
         return "experimental"
 
@@ -251,8 +243,6 @@ def main() -> None:
         print("stocksense: STOCKSENSE_DATABASE_URL not set, skip")
         return
     with connect(url) as pg:
-        # Since 2026-11-13 the web shows the price range and volatility level (rangecast), not the trend labels: `push`
-        # (fusion_decision -> forecasts) is kept for a way back but no longer called.
         state = batch_state(pg)
         n = push_ranges(storage.connect(), pg, since=str(date.today() - timedelta(days=SINCE_DAYS)), state=state,
                         levels=load_levels())

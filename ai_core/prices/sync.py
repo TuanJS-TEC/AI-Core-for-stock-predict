@@ -26,7 +26,6 @@ from ai_core.prices import config as C
 from ai_core.prices.snapshot import build_manifest, write_manifest
 from ai_core.prices.validation import check_ohlcv
 
-# Thiết lập logging
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -34,14 +33,13 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Thử import vnstock
 Market = Quote = None
 try:
     import vnstock
     from importlib.metadata import version
     if int(version("vnstock").split(".")[0]) >= 6:
         from vnstock import Market
-    else:    # dự phòng: vnstock 4.x (.venv) lấy từ KBS, không cần khoá/keyring; vnstock 6 và 4 không cài chung một venv
+    else:
         from vnstock import Quote
 except ImportError:
     logger.error("Không tìm thấy vnstock! Cài trong ~/.venv_6x (requirements/vnstock6.txt) hoặc .venv (vnstock 4.x)")
@@ -98,7 +96,7 @@ MARKET_CLOSE_HOUR_VN = 15
 
 def drop_open_session(df: pd.DataFrame, now: pd.Timestamp) -> pd.DataFrame:
     """Bỏ dòng của ngày hôm nay (giờ Việt Nam) nếu `now` còn trước 15:00: phiên chưa chốt, giá/khối lượng còn đổi."""
-    now = now.tz_convert(VN_TZ) if now.tzinfo is not None else now        # ponytail: now không múi giờ coi như giờ VN
+    now = now.tz_convert(VN_TZ) if now.tzinfo is not None else now
     if now.hour >= MARKET_CLOSE_HOUR_VN or df.empty:
         return df
     return df[wall_clock(df[C.TIME_COL]).dt.normalize() != now.normalize().tz_localize(None)].reset_index(drop=True)
@@ -139,7 +137,6 @@ def basis_changed(stored: pd.DataFrame, merged: pd.DataFrame) -> bool:
     |pct_change| > C.SYNC_RET_BAND mà phiên sau mới hơn stored.time.max(). Bước nhảy đã nằm trong lịch sử
     (phiên bị thiếu thật) không tính lại mỗi ngày.
     """
-    # ponytail: không phân biệt được bước nhảy do phiên thiếu với corporate action trong lần chạy đầu tiên; chấp nhận một lần tải lại.
     old = stored.set_index(C.TIME_COL)
     new = merged.set_index(C.TIME_COL)
     common = old.index.intersection(new.index)
@@ -182,7 +179,7 @@ def write_pair(df: pd.DataFrame, parquet_path: str, csv_path: str | None) -> Non
                 os.remove(tmp)
 
 
-REFETCH_START_SLACK = pd.Timedelta(days=5)   # bản tải lại được bắt đầu trễ hơn ngày đầu đã lưu tối đa chừng này
+REFETCH_START_SLACK = pd.Timedelta(days=5)
 
 
 def refetch_full(symbol: str, stored: pd.DataFrame, end_date: str, delay: float):
@@ -192,13 +189,12 @@ def refetch_full(symbol: str, stored: pd.DataFrame, end_date: str, delay: float)
     REFETCH_START_SLACK, hoặc kết thúc trước phiên cuối đã lưu: thay bằng bản cụt sẽ mất lịch sử vĩnh viễn.
     """
     full = fetch_latest_ohlcv(symbol, start_date=stored[C.TIME_COL].min().strftime("%Y-%m-%d"), end_date=end_date)
-    time.sleep(delay)  # Tránh vượt quá giới hạn lượt gọi API
+    time.sleep(delay)
     if full is None or full.empty:
         logger.error(f"[{symbol}] tải lại toàn bộ lịch sử trả về rỗng; giữ nguyên dữ liệu đã lưu")
         return None
     cleaned = clean_types(full)
     if len(cleaned) < len(full):
-        # Thay lịch sử bằng bản đã mất dòng sẽ xóa vĩnh viễn các phiên đó (và bản rỗng làm hỏng bước ghi sau đó).
         logger.error(f"[{symbol}] tải lại toàn bộ lịch sử có {len(full) - len(cleaned)} dòng không hợp lệ; "
                      f"giữ nguyên dữ liệu đã lưu")
         return None
@@ -223,13 +219,11 @@ def process_stock_file(csv_path: str, output_dir: str, update_csv: bool = True,
     5. Lưu kết quả ra file [Mã CK]_stock.parquet (và tùy chọn cập nhật lại CSV).
     """
     file_name = os.path.basename(csv_path)
-    # Lấy ticker (Ví dụ ACB_stock.csv -> ACB)
     symbol = file_name.split("_")[0].upper()
     parquet_path = os.path.join(output_dir, C.STOCK_FILE.format(ticker=symbol))
 
     logger.info(f"--- Đang xử lý mã: {symbol} ({file_name}) ---")
 
-    # 1. Đọc dữ liệu từ file CSV gốc
     try:
         df_csv = pd.read_csv(csv_path)
         if df_csv.empty:
@@ -239,14 +233,12 @@ def process_stock_file(csv_path: str, output_dir: str, update_csv: bool = True,
         logger.error(f"Lỗi khi đọc {csv_path}: {e}")
         return
 
-    # Chuẩn hóa tên cột
     df_csv.columns = [col.strip().lower() for col in df_csv.columns]
     missing_cols = [c for c in C.RAW_COLS if c not in df_csv.columns]
     if missing_cols:
         logger.error(f"File {file_name} thiếu các cột bắt buộc: {missing_cols}")
         return
 
-    # Chuẩn hóa kiểu dữ liệu và thời gian (một dòng mỗi phiên)
     df_csv = clean_types(df_csv)
     if df_csv.empty:
         logger.error(f"[{symbol}] {file_name} không còn dòng hợp lệ nào; không ghi gì.")
@@ -264,7 +256,6 @@ def process_stock_file(csv_path: str, output_dir: str, update_csv: bool = True,
 
     logger.info(f"[{symbol}] Dữ liệu hiện có: {initial_count} phiên (từ {df_csv[C.TIME_COL].min().strftime('%Y-%m-%d')} đến {last_record_date.strftime('%Y-%m-%d')})")
 
-    # 2. Lấy dữ liệu mới nhất từ vnstock
     df_new = pd.DataFrame()
     if fetch and full_refresh:
         full = refetch_full(symbol, df_csv, end_date_str, delay_between_calls)
@@ -274,24 +265,20 @@ def process_stock_file(csv_path: str, output_dir: str, update_csv: bool = True,
     elif fetch and start_date_str <= end_date_str:
         logger.info(f"[{symbol}] Gọi vnstock cập nhật từ {start_date_str} đến {end_date_str}...")
         df_new = fetch_latest_ohlcv(symbol, start_date=start_date_str, end_date=end_date_str)
-        time.sleep(delay_between_calls)  # Tránh vượt quá giới hạn lượt gọi API
-        # ponytail: chỉ lưu phản hồi tải tăng dần; bản tải lại toàn bộ (refetch_full) không lưu vì trùng tên file trong ngày.
+        time.sleep(delay_between_calls)
         if df_new is not None and not df_new.empty:
             try:
                 save_raw(df_new, output_dir, symbol)
             except Exception as e:
                 logger.error(f"[{symbol}] Không lưu được phản hồi thô vnstock: {e}")
 
-    # 3. Hợp nhất dữ liệu: ghép rồi lọc trùng theo ngày (phiên trùng ưu tiên bản ghi mới nhất từ vnstock)
     if df_new is not None and not df_new.empty:
-        df_new = normalize_sessions(clean_types(df_new))      # cùng kiểu thời gian (UTC) với df_csv trước khi ghép
+        df_new = normalize_sessions(clean_types(df_new))
         df_merged = normalize_sessions(df_new if full_refresh else pd.concat([df_csv, df_new], ignore_index=True))
         if not full_refresh and basis_changed(df_csv, df_merged):
             logger.warning(f"[{symbol}] chuẩn điều chỉnh đổi, tải lại toàn bộ lịch sử")
             full = refetch_full(symbol, df_csv, end_date_str, delay_between_calls)
             if full is None:
-                # Không ghi chuỗi lẫn hai chuẩn giá: ghi lại đúng dữ liệu đã lưu (như khi không có bản ghi mới).
-                # Phiên hôm nay thiếu -> ai_core.live báo DATA_INVALID; mai phiên chồng lấn vẫn lệch nên tự tải lại.
                 df_merged = df_csv
             else:
                 df_merged = full
@@ -303,7 +290,6 @@ def process_stock_file(csv_path: str, output_dir: str, update_csv: bool = True,
         logger.info(f"[{symbol}] Không có bản ghi mới từ vnstock. Giữ nguyên {initial_count} phiên.")
         df_merged = df_csv
 
-    # 4. Ghi parquet và CSV thành một cặp: lỗi thì giữ nguyên cả hai file cũ
     try:
         write_pair(df_merged, parquet_path, csv_path if update_csv else None)
         logger.info(f"[{symbol}] Đã xuất thành công: {os.path.basename(parquet_path)} ({os.path.getsize(parquet_path) / 1024:.1f} KB)"
@@ -410,19 +396,16 @@ def main(argv=None):
     for sym in args.init:
         init_stock_file(sym, stock_dir)
 
-    # Tìm tất cả file *_stock.csv
     csv_pattern = os.path.join(stock_dir, C.STOCK_CSV_GLOB)
     csv_files = glob.glob(csv_pattern)
 
     if not csv_files:
-        # Thử tìm file .csv nói chung nếu không có hậu tố _stock.csv
         csv_files = [f for f in glob.glob(os.path.join(stock_dir, "*.csv"))]
 
     if not csv_files:
         logger.warning(f"Không tìm thấy file .csv nào trong {stock_dir}")
         return
 
-    # Lọc theo danh sách symbols nếu có chỉ định
     if args.symbols:
         requested_symbols = [s.upper() for s in args.symbols]
         csv_files = [f for f in csv_files if os.path.basename(f).split("_")[0].upper() in requested_symbols]

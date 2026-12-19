@@ -29,7 +29,6 @@ def _at(f, sym, i, col):
     return f.loc[(sym, CAL[i]), col]
 
 
-# --- HAR -----------------------------------------------------------------------------------------------------------
 
 def test_har_is_cross_sectionally_demeaned():
     f = H.har_features(_frames())
@@ -52,7 +51,7 @@ def test_har_rv_w_matches_formula():
     assert np.isclose(raw.loc[CAL[30], "har_rv_w"], np.log((r.iloc[26:31] ** 2).mean() + H.EPS))
     pk = np.log(f["high"] / f["low"]) ** 2 / (4 * np.log(2))
     assert np.isclose(raw.loc[CAL[30], "har_pk_m"], np.log(pk.iloc[9:31].mean() + H.EPS))
-    assert np.isnan(raw.loc[CAL[20], "har_rv_m"])          # 22-session window not full yet
+    assert np.isnan(raw.loc[CAL[20], "har_rv_m"])
 
 
 def test_har_demeaned_equals_raw_minus_session_mean():
@@ -63,7 +62,6 @@ def test_har_demeaned_equals_raw_minus_session_mean():
     assert np.allclose(f.loc[("BBB", CAL[50])].to_numpy(), (raws["BBB"] - mean).to_numpy())
 
 
-# --- events --------------------------------------------------------------------------------------------------------
 
 def _evf(events, h=5):
     return H.event_features(events, CAL, SYMS, h)
@@ -76,7 +74,7 @@ def test_event_features_shape_and_no_nan():
 
 def test_event_known_strictly_before_t():
     f = _evf(_ev(pub=40, date=50))
-    assert _at(f, "AAA", 40, "ev_exr_in_h") == 0          # announced at 40: not known at 40
+    assert _at(f, "AAA", 40, "ev_exr_in_h") == 0
     assert all(_at(f, "AAA", i, "ev_exr_in_h") == 1 for i in range(45, 50))
     g = _evf(_ev(pub=39, date=44))
     assert _at(g, "AAA", 40, "ev_exr_in_h") == 1
@@ -96,9 +94,9 @@ def test_meeting_uses_display_date1():
 def test_ev_next_capped_and_one_when_none():
     f = _evf(_ev(pub=10, date=50))
     assert np.isclose(_at(f, "AAA", 47, "ev_next"), 3 / 20)
-    assert _at(f, "AAA", 20, "ev_next") == 1.0            # 30 sessions away: capped
-    assert _at(f, "AAA", 5, "ev_next") == 1.0             # not announced yet
-    assert _at(f, "AAA", 50, "ev_next") == 1.0            # event day itself is not "after t"
+    assert _at(f, "AAA", 20, "ev_next") == 1.0
+    assert _at(f, "AAA", 5, "ev_next") == 1.0
+    assert _at(f, "AAA", 50, "ev_next") == 1.0
 
 
 def test_ev_new5_counts_announcements_in_t_minus_5_to_t_minus_1():
@@ -120,15 +118,14 @@ def test_symbol_without_events():
 
 def test_event_on_holiday_maps_to_next_session():
     sat = CAL[49] + pd.Timedelta(days=1) if CAL[49].weekday() == 4 else None
-    if sat is None:          # pick the first Friday after session 40
+    if sat is None:
         i = next(i for i in range(41, 70) if CAL[i].weekday() == 4)
         sat = CAL[i] + pd.Timedelta(days=1)
-    nxt = CAL.searchsorted(sat)                           # the Monday
+    nxt = CAL.searchsorted(sat)
     f = _evf(_ev(pub=10, event_date=sat), h=1)
     assert _at(f, "AAA", nxt - 1, "ev_exr_in_h") == 1 and _at(f, "AAA", nxt - 2, "ev_exr_in_h") == 0
 
 
-# --- runner and R9 scoring -----------------------------------------------------------------------------------------
 from types import SimpleNamespace
 
 from ai_core.models.mmf import evaluate as E, experiment as X
@@ -191,7 +188,7 @@ def _events():
 
 
 def test_run_writes_both_arms_with_same_eval_keys_and_coefficients(tmp_path):
-    b = _bundle(binary=True)          # the mag label is binary: coef_ has one row
+    b = _bundle(binary=True)
     H.run(_panel(), _events(), (5,), [XFOLD], tmp_path, build=lambda *a: b)
     keys = []
     for arm in H.ARMS:
@@ -205,7 +202,7 @@ def test_placebo_runs_only_ev_arm_under_its_own_name(tmp_path):
     b, builds = _bundle(binary=True), []
     H.run(_panel(), _events(), (5,), [XFOLD], tmp_path, placebo_seeds=(4, 7), build=lambda *a: builds.append(1) or b)
     assert sorted(p.name for p in (tmp_path / "h5/A").iterdir()) == ["logit_har_ev_p4", "logit_har_ev_p7"]
-    assert len(builds) == 1           # one bundle per (h, fold), shared by every placebo seed
+    assert len(builds) == 1
 
 
 def test_placebo_permutation_has_no_fixed_point():
@@ -252,7 +249,7 @@ def test_rare_event_flag_is_not_clipped():
     e = _extra(b)
     e["ev_exr_in_h"] = 0.0
     tr = _rows_of(b, "train")
-    e.loc[tr[:5], "ev_exr_in_h"] = 1.0                       # prevalence far below 3.85%: z > 5 when set
+    e.loc[tr[:5], "ev_exr_in_h"] = 1.0
     _, z = H._fit(b, e, H.ARMS["logit_har_ev"])
     j = H.ARMS["logit_har_ev"].index("ev_exr_in_h")
     assert z["train"][:, j].max() > 5

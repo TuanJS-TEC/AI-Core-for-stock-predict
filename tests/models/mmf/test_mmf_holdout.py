@@ -13,7 +13,7 @@ LOCK = {"5": {"baseline": "prior_fixed", "unimodal": "dl_price", "fusion": "fusi
 def data_dir(tmp_path, monkeypatch):
     """C.DATA under tmp_path, so the untracked guard of a real holdout run never reaches these tests."""
     monkeypatch.setattr(C, "DATA", tmp_path / "data")
-    monkeypatch.setattr(H, "LOCK_V2_FILE", tmp_path / "lock_v2.json")     # absent unless a test writes it
+    monkeypatch.setattr(H, "LOCK_V2_FILE", tmp_path / "lock_v2.json")
     return C.DATA
 
 
@@ -101,14 +101,14 @@ def test_run_guards_before_scoring_and_runs_once(tmp_path, stubbed, monkeypatch)
     monkeypatch.setattr(CP, "load_h", lambda *a: (seen.append(stubbed.guard.exists()), real(*a))[1])
     out = H.run(5, stubbed.panel, guard_dir=tmp_path, device="cpu")
     rows = H.holdout_rows(stubbed.frame)
-    assert seen == [True] and not any(g for *_, g in stubbed.trained)                  # trained before the guard, scored after it
+    assert seen == [True] and not any(g for *_, g in stubbed.trained)
     assert {(a, s) for a, s, _ in stubbed.trained} == {(a, s) for a in {"fusion_attention", "fusion_concat", "dl_price", "dl_fund", "dl_text", *CP.ABLATIONS} for s in C.SEEDS}
     body = json.loads(stubbed.guard.read_text())
     assert (body["n_sessions"], body["early"], body["dataset_id"]) == (rows.as_of_session.nunique(), False, "d" * 64) and body["git_commit"] and body["created_at"]
     d = pd.read_parquet(C.DATA / "holdout" / ("d" * 16) / "h5/F/prior_fixed/seed0.parquet")
     ev = d[d["block"].astype(str) == "eval"]
     assert pd.to_datetime(ev["as_of_session"]).min() > pd.Timestamp(C.HOLDOUT_AFTER) and len(ev) <= len(rows)
-    assert ev["as_of_session"].nunique() == rows.as_of_session.nunique()               # the fold's end keeps every matured session
+    assert ev["as_of_session"].nunique() == rows.as_of_session.nunique()
     text = out.read_text()
     assert out == tmp_path / "mmf_holdout_h5.md" and all(k in text for k in ("R1", "R2", "R3", "fusion_attention", "prior_fixed", "coverage", "T+2", "no_text"))
     table = r_table(text)
@@ -142,11 +142,11 @@ def test_early_run_never_claims_evidence(tmp_path, stubbed, monkeypatch):
     blocks, boot = [], CP.E.block_bootstrap_dates
     for mod in (CP.E, H.R):
         monkeypatch.setattr(mod, "block_bootstrap_dates", lambda d, block, *a: (blocks.append(block), boot(d, block, *a))[1])
-    monkeypatch.setattr(CP, "_row", lambda *a: {})              # tables() R1-R3 use dev-fold rules and are not printed
+    monkeypatch.setattr(CP, "_row", lambda *a: {})
     text = H.run(5, stubbed.panel, guard_dir=tmp_path, early=True, device="cpu").read_text()
     table = r_table(text)
     assert len(table) == 5 and all(r[10] == H.EARLY_VERDICT and r[3] != "" for r in table)
-    assert set(blocks) == {C.HOLDOUT_BLOCK} and len(blocks) >= 5 + 1      # R1, R2, three R3, then the simulations
+    assert set(blocks) == {C.HOLDOUT_BLOCK} and len(blocks) >= 5 + 1
     assert "Có bằng chứng" not in text and json.loads(stubbed.guard.read_text())["early"] is True
 
 
@@ -160,7 +160,7 @@ def test_untracked_guard_alone_refuses(tmp_path, data_dir):
 def test_run_writes_both_guards(tmp_path, stubbed, data_dir):
     H.run(5, stubbed.panel, guard_dir=tmp_path, device="cpu")
     assert stubbed.guard.read_text() == (data_dir / "holdout" / "mmf_holdout_h5.lock").read_text()
-    stubbed.guard.unlink()                                                           # a checkout or clean of docs/reports
+    stubbed.guard.unlink()
     with pytest.raises(ValueError, match="đã chấm"):
         H.run(5, stubbed.panel, guard_dir=tmp_path, device="cpu")
 
@@ -218,7 +218,7 @@ def test_v2_lock_adds_two_r4_rows(tmp_path, stubbed, monkeypatch):
     assert body["v2"] == V2 and body["aux_id"] == AUX.aux_id and AUX.aux_id in text
     d = pd.read_parquet(C.DATA / "holdout" / ("d" * 16) / f"h5/F/{V2}/seed0.parquet")
     assert set(d["arm"]) == {V2}
-    again = H.write_report(5, stubbed.panel, guard_dir=tmp_path).read_text()         # recovery needs no aux
+    again = H.write_report(5, stubbed.panel, guard_dir=tmp_path).read_text()
     assert len([r for r in r_table(again) if r[0] == "R4"]) == 2
 
 

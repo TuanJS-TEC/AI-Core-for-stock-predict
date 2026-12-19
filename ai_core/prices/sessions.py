@@ -4,7 +4,7 @@ import pandas as pd
 
 from . import config as C
 
-WEEKMASK = "1111100"                        # thứ Hai .. thứ Sáu
+WEEKMASK = "1111100"
 ONE_DAY = np.timedelta64(1, "D")
 
 

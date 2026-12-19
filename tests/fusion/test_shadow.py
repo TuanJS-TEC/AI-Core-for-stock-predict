@@ -8,7 +8,7 @@ from ai_core.fusion import live, shadow
 from ai_core.news import storage
 from ai_core.models.volcast import volcast
 
-DATES = pd.bdate_range("2026-10-01", periods=10)            # d0..d9
+DATES = pd.bdate_range("2026-10-01", periods=10)
 
 
 def _hist():
@@ -34,11 +34,11 @@ def _rep(calls):
 
 
 def test_brief_three_matured_two_correct_one_pending():
-    r = shadow.shadow_report(_db([("ACB", 0, 2, "weak"),      # matured, ACB is weak -> correct
-                                  ("FPT", 0, 2, "strong"),    # matured, FPT is strong -> correct
-                                  ("ACB", 3, 2, "strong"),    # matured, wrong
-                                  ("FPT", 8, 2, "strong"),    # only d9 follows -> pending
-                                  ("ACB", 1, 2, None)]),      # abstain: not a call at all
+    r = shadow.shadow_report(_db([("ACB", 0, 2, "weak"),
+                                  ("FPT", 0, 2, "strong"),
+                                  ("ACB", 3, 2, "strong"),
+                                  ("FPT", 8, 2, "strong"),
+                                  ("ACB", 1, 2, None)]),
                              _hist(), report_path="/nonexistent")
     assert (r["n_matured"], r["n_correct"], r["n_pending"]) == (3, 2, 1)
     assert r["accuracy"] == 2 / 3
@@ -51,18 +51,18 @@ def test_other_model_version_ignored():
 
 
 def test_maturation_is_per_horizon_and_exact_at_the_edge():
-    r = _rep([("FPT", 7, 2, "strong"),    # h=2 at d7: d8, d9 = exactly 2 future sessions -> matured (edge)
-              ("FPT", 8, 2, "strong"),    # h=2 at d8: 1 future session -> pending
-              ("FPT", 6, 5, "strong"),    # h=5 at d6: 3 future sessions -> pending
-              ("FPT", 4, 5, "strong"),    # h=5 at d4: d5..d9 = exactly 5 -> matured (edge)
-              ("ACB", 4, 5, "strong")])   # matured, wrong
+    r = _rep([("FPT", 7, 2, "strong"),
+              ("FPT", 8, 2, "strong"),
+              ("FPT", 6, 5, "strong"),
+              ("FPT", 4, 5, "strong"),
+              ("ACB", 4, 5, "strong")])
     assert r["by_h"][2] == dict(n_matured=1, n_correct=1, accuracy=1.0, n_pending=1)
     assert r["by_h"][5] == dict(n_matured=2, n_correct=1, accuracy=0.5, n_pending=1)
     assert (r["n_matured"], r["n_correct"], r["n_pending"]) == (3, 2, 2)
 
 
 def test_no_calls_no_division_by_zero():
-    r = _rep([("FPT", 8, 2, "strong")])                    # only a pending call
+    r = _rep([("FPT", 8, 2, "strong")])
     assert (r["n_matured"], r["accuracy"], r["n_pending"]) == (0, None, 1)
     r = shadow.shadow_report(_db([]), _hist(), report_path="/nonexistent")
     assert (r["n_sessions"], r["data_invalid_share"], r["n_matured"], r["accuracy"]) == (0, None, 0, None)

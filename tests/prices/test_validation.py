@@ -29,7 +29,7 @@ def test_unexplained_gaps():
     d = pd.DatetimeIndex(["2026-10-19", "2026-10-20", "2026-10-22", "2026-10-23"])
     assert V.unexplained_gaps(d, NO_HOLIDAYS).tolist() == [pd.Timestamp("2026-10-21")]
     assert len(V.unexplained_gaps(d, np.array(["2026-10-21"], "datetime64[D]"))) == 0
-    weekend = pd.DatetimeIndex(["2026-10-23", "2026-10-26"])          # thứ Sáu rồi thứ Hai: T7/CN không là gap
+    weekend = pd.DatetimeIndex(["2026-10-23", "2026-10-26"])
     assert len(V.unexplained_gaps(weekend, NO_HOLIDAYS)) == 0
 
 

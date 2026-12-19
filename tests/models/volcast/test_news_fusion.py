@@ -55,7 +55,7 @@ def test_shuffle_news_moves_news_between_symbols_of_the_same_date_only():
     pd.testing.assert_frame_equal(s[other], d[other])
     assert not s[NF.NEWS].equals(d[NF.NEWS])
     key = lambda x: x.sort_values(["date", *NF.NEWS])[["date", *NF.NEWS]].reset_index(drop=True)
-    pd.testing.assert_frame_equal(key(s), key(d))                       # same vectors per date, kept whole
+    pd.testing.assert_frame_equal(key(s), key(d))
     assert not NF.shuffle_news(d, 2)[NF.NEWS].equals(s[NF.NEWS])
 
 
@@ -71,7 +71,7 @@ def _bars(n=80):
 
 
 def _article(i, day, symbol="AAA"):
-    pub = datetime(day.year, day.month, day.day, 2, 0, tzinfo=timezone.utc)          # 09:00 ICT, before the close
+    pub = datetime(day.year, day.month, day.day, 2, 0, tzinfo=timezone.utc)
     return ArticleCompanyResult(f"r{i}", symbol, "s", pub, pub, "direct", 0.8, 0.1, 0.1, nlp_model_version="v")
 
 
@@ -81,9 +81,9 @@ def test_add_news_builds_ranked_counts_and_does_not_look_ahead():
     res = [_article(i, days[k]) for i, k in enumerate((30, 30, 31, 50))]
     d = NF.add_news(df, res, "v")
     assert len(d) == len(df) and set(NF.NEWS) <= set(d.columns) and d[NF.NEWS[:-1]].notna().all().all()
-    assert d[tf.COUNTS].stack().between(0, 1).all()                                   # cross-sectional ranks
+    assert d[tf.COUNTS].stack().between(0, 1).all()
     row = d[(d.symbol == "AAA") & (d.date == days[30])].iloc[0]
-    assert row["has_news"] == 1 and row["news_count_24h"] == 1.0                      # top of the day's rank
+    assert row["has_news"] == 1 and row["news_count_24h"] == 1.0
     assert d.loc[(d.symbol == "BBB") & (d.date == days[30]), "has_news"].iloc[0] == 0
     more = NF.add_news(df, res + [_article(9, days[60], "BBB")], "v")
     past = d["date"] < days[60]
@@ -97,7 +97,7 @@ def test_walk_takes_a_feature_list():
                                  "volume": rng.integers(1e5, 1e6, len(days)).astype(float)}) for s in "ABCD")
     df = volcast.add_features(df.assign(high=df.close * 1.01, low=df.close * 0.99).reset_index(drop=True), NO_BCTC)
     df["extra"] = rng.normal(size=len(df))
-    df.loc[df.index[:500], "extra"] = np.nan                                          # rows without the extra feature are dropped
+    df.loc[df.index[:500], "extra"] = np.nan
     out = volcast.walk(df, 2, feats=volcast.FEATS + ["extra"])
     assert [r["fold"] for r in out] == ["A", "B", "C"]
 

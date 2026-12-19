@@ -10,7 +10,7 @@ def test_prices_aligned_and_unique():
     assert not df.duplicated(["symbol", "date"]).any()
     assert df[["close", "high", "low", "volume"]].notna().all().all()
     days = df.groupby("symbol")["date"].agg(frozenset)
-    assert days.nunique() == 1                       # identical calendars: cross-sectional ranks need it
+    assert days.nunique() == 1
     assert df.date.dt.tz is None and (df.date == df.date.dt.normalize()).all()
 
 
@@ -18,7 +18,7 @@ def test_volcast_reads_canonical_prices():
     from ai_core.models.volcast import volcast
     h = volcast.load_history(symbols=volcast.SYMBOLS).set_index(["symbol", "date"]).close.sort_index()
     p = load_prices().set_index(["symbol", "date"]).close.sort_index()
-    assert set(h.index.get_level_values(0)) == set(volcast.SYMBOLS) and set(volcast.SYMBOLS) <= set(C.UNIVERSE)   # volcast widens to all 20 in Task 7
+    assert set(h.index.get_level_values(0)) == set(volcast.SYMBOLS) and set(volcast.SYMBOLS) <= set(C.UNIVERSE)
     assert (p.loc[h.index] == h).all()
 
 

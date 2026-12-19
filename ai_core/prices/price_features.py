@@ -57,7 +57,7 @@ def compute(frame: pd.DataFrame, market: pd.DataFrame) -> pd.DataFrame:
     out["c_o"] = np.log(c / o)
     out["h_l"] = np.log(h / lo)
     out["o_pc"] = np.log(o / c.shift(1))
-    hl_equal = h == lo  # NaN so sánh -> False
+    hl_equal = h == lo
     out["close_loc"] = (c - lo) / (h - lo).where(~hl_equal)
 
     out["v_ma20"] = v / v.shift(1).rolling(20, min_periods=20).mean()
@@ -67,6 +67,6 @@ def compute(frame: pd.DataFrame, market: pd.DataFrame) -> pd.DataFrame:
     out["ex_ret1"] = r1 - out["mret1"]
     out["ex_ret5"] = out["ret_5"] - out["mret5"]
 
-    out = out[FEATURES].replace([np.inf, -np.inf], np.nan)  # mẫu số 0 (vd. v_ma20) -> NaN, không inf
+    out = out[FEATURES].replace([np.inf, -np.inf], np.nan)
     out["flag_hl_equal"] = hl_equal
     return out

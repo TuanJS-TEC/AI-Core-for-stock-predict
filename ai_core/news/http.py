@@ -6,7 +6,7 @@ import urllib.robotparser
 from urllib.error import HTTPError
 from urllib.parse import urlparse
 
-UA = "NLPModuleResearchBot/0.1 (duckmeme13@gmail.com)"  # identifiable, per docs/news/source_terms.md
+UA = "NLPModuleResearchBot/0.1 (duckmeme13@gmail.com)"
 log = logging.getLogger(__name__)
 
 
@@ -28,17 +28,17 @@ class Fetcher:
                 rp.parse(self._get_raw(f"https://{host}/robots.txt").decode("utf-8-sig").splitlines())
                 log.info("robots.txt loaded for %s", host)
             except HTTPError as e:
-                if e.code in (401, 403):      # RFC 9309: access denied -> treat the whole host as disallowed
+                if e.code in (401, 403):
                     rp.parse(["User-agent: *", "Disallow: /"])
                     log.warning("robots.txt forbidden (HTTP %d) for %s: denying everything on this host", e.code, host)
-                elif 400 <= e.code < 500:     # RFC 9309: "unavailable" (404 et al.) -> no restrictions
+                elif 400 <= e.code < 500:
                     rp.parse(["User-agent: *", "Disallow:"])
                     log.info("no robots.txt for %s (HTTP %d): no restrictions", host, e.code)
-                else:                         # 5xx and anything else -> be conservative
+                else:
                     rp.parse(["User-agent: *", "Disallow: /"])
                     log.warning("robots.txt unavailable (HTTP %d) for %s: denying everything on this host", e.code, host)
             except Exception as e:
-                rp.parse(["User-agent: *", "Disallow: /"])  # can't read robots -> be conservative
+                rp.parse(["User-agent: *", "Disallow: /"])
                 log.warning("robots.txt unreadable for %s (%s): denying everything on this host", host, e)
             self._robots[host] = rp
         return self._robots[host].can_fetch(self.ua, url)
@@ -66,7 +66,7 @@ class Fetcher:
             try:
                 return self._get_raw(url)
             except HTTPError as e:
-                if e.code in (401, 403, 404, 410):  # don't hammer, don't retry client errors
+                if e.code in (401, 403, 404, 410):
                     log.warning("HTTP %d (not retried): %s", e.code, url)
                     raise FetchError(f"HTTP {e.code}: {url}") from e
                 last = e

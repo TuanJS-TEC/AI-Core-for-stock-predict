@@ -87,7 +87,7 @@ def daily_feature(articles_with_pred, df):
 
 
 def load_articles(db=paths.NEWS / "nlp.db", symbols=()):
-    c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)   # read-only
+    c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     a = pd.read_sql("""SELECT r.symbol, v.published_at, r.passage_text FROM article_company_result r
                        JOIN document_version v USING(document_version_id)
                        WHERE r.nlp_model_version='baseline-tfidf-lr-v1' AND r.relation='direct'
@@ -112,7 +112,7 @@ def run(target, prices_path=paths.NEWS / "prices.csv", db=paths.NEWS / "nlp.db")
     for h in HS:
         lab = article_labels(arts, prices, h, target)
         d0 = tf.add_targets(prices.copy(), h, target)
-        d0 = d0[d0.date >= "2021-10-21"]   # first collected news day, as walk_forward
+        d0 = d0[d0.date >= "2021-10-21"]
         for name, t0, v0, s0, e0 in FOLDS:
             tr = train_articles(lab, dates, v0, h, train_start=t0)
             model = fit_ridge(texts(tr), tr["y"])

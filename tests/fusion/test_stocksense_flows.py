@@ -5,7 +5,6 @@ import pytest
 
 from ai_core.fusion import stocksense_flows as F
 
-# DDL copied from StockSenseVN db/migrations/036 and 037 (symbols reduced to its key)
 DDL = """
 CREATE TABLE symbols (symbol varchar(12) PRIMARY KEY);
 CREATE TABLE investor_netflows (

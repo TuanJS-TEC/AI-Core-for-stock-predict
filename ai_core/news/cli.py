@@ -15,7 +15,7 @@ def d(s):
 
 
 def load_model(spec):
-    kind, _, arg = spec.partition(":")
+    kind, _, arg = spec.partition(":") # chặt chuỗi. sampl: live update truyền sang: 
     if kind == "lexicon":
         from .sentiment import lexicon
         return lexicon
@@ -124,7 +124,7 @@ def main(argv=None):
     elif a.cmd == "train-baseline":
         from pathlib import Path
         from .sentiment.baseline import train
-        X, y, rows_ = annotate.dataset(c, "dev")   # dev stream only; eval stream stays untouched
+        X, y, rows_ = annotate.dataset(c, "dev")
         if a.val_frac:
             order = sorted(range(len(X)), key=lambda i: rows_[i]["published_at"])
             tr = order[:int(len(X) * (1 - a.val_frac))]
@@ -133,13 +133,11 @@ def main(argv=None):
         train(X, y, a.version).save(a.out)
         print("trained on", len(X), "dev samples ->", a.out)
     elif a.cmd == "select-baseline":
-        # overwrites data/models/baseline-v2*.joblib and data/reports/baseline_v2_selection.txt (what the 2026-10-29 one-shot eval scored):
-        # a rerun gives a different model under the same version string
         from itertools import product
         from pathlib import Path
         from .sentiment.baseline import fit_prior, train
         from .sentiment.base import LABELS
-        X, y, rows_ = annotate.dataset(c, "dev")   # dev stream only; eval stream stays untouched
+        X, y, rows_ = annotate.dataset(c, "dev")
         order = sorted(range(len(X)), key=lambda i: rows_[i]["published_at"])
         k = int(len(X) * 0.8)
         tr, va = order[:k], order[k:]
@@ -152,7 +150,7 @@ def main(argv=None):
             r = evaluate.metrics(yv, train(Xt, yt, "sel", f, w, C).predict(Xv))
             rows.append(f"features={f} weights={w} C={C}: val macro-F1 {r['macro_f1']:.4f}  recall {recalls(r)}")
             print(rows[-1], flush=True)
-            if best is None or (r["macro_f1"], -C) > (best[0], -best[1][2]):   # tie -> smaller C
+            if best is None or (r["macro_f1"], -C) > (best[0], -best[1][2]):
                 best = (r["macro_f1"], (f, w, C))
         f, w, C = best[1]
         twin = train(Xt, yt, "baseline-tfidf-lr-v2-cal", f, w, C)
@@ -174,13 +172,13 @@ def main(argv=None):
     elif a.cmd == "train-phobert":
         from .sentiment import phobert
         X, y, rows_ = annotate.dataset(c, "dev")
-        k = int(len(X) * (1 - a.val_frac))   # dev rows are ordered by sample_id: use time order for a time-based val
+        k = int(len(X) * (1 - a.val_frac))
         order = sorted(range(len(X)), key=lambda i: rows_[i]["published_at"])
         tr, va = order[:k], order[k:]
         print("best val macro-F1:", phobert.train([X[i] for i in tr], [y[i] for i in tr], [X[i] for i in va],
                                                   [y[i] for i in va], a.out, epochs=a.epochs))
     elif a.cmd == "abstain":
-        X, y, rows_ = annotate.dataset(c, "dev")   # never the eval stream
+        X, y, rows_ = annotate.dataset(c, "dev")
         order = sorted(range(len(X)), key=lambda i: rows_[i]["published_at"])
         va = order[int(len(X) * (1 - a.val_frac)):]
         m = load_model(a.model)
@@ -197,7 +195,6 @@ def main(argv=None):
         cov = next(c_ for t, c_, _ in curve if t == th)
         print(f"chosen: --abstain-entropy {th:.3f}  (coverage {cov:.3f} at accuracy >= {a.min_acc})")
         if a.apply:
-            # `uncertain` is a pure function of the stored entropy, so changing the threshold needs no re-scoring
             target = a.apply_to or m.version
             n = c.execute("UPDATE article_company_result SET uncertain = (entropy > ?) WHERE nlp_model_version = ?",
                           (th, target)).rowcount

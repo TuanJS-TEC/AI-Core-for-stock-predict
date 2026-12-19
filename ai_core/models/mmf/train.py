@@ -47,7 +47,7 @@ def fit_net(make_net, train, tune, seed, device, max_epochs=C.MAX_EPOCHS, patien
             opt.zero_grad()
             if cw is None and sw is None:
                 loss = F.cross_entropy(net(*(a[idx] for a in x)), y[idx])
-            else:       # weighted mean over the rows of the batch that carry weight
+            else:
                 w = (1.0 if cw is None else cw.to(device)[y[idx]]) * (1.0 if sw is None else sw[idx])
                 loss = (F.cross_entropy(net(*(a[idx] for a in x)), y[idx], reduction="none") * w).sum() / w.sum().clamp_min(1e-8)
             loss.backward()

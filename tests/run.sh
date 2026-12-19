@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# The whole suite, split over the two venvs: .venv (no torch) runs LIGHT, .venv_mmf (torch) runs the rest.
-# Postgres tests run only when STOCKSENSE_TEST_DATABASE_URL points at a database they may create a schema in.
-# Usage, from anywhere: tests/run.sh [extra pytest args]
 set -uo pipefail
 cd "$(dirname "$0")/.."
 LIGHT=(tests/prices tests/news tests/models/volcast tests/models/rangecast

@@ -17,17 +17,17 @@ log = logging.getLogger(__name__)
 class Quote:
     """One symbol at one moment. Prices in VND (the board's own unit), not thousand VND like data/prices.csv."""
     symbol: str
-    trading_date: str       # YYYYMMDD as reported
-    session: str            # SSI session code: P=pre-open, O/K=continuous, A=ATC, C=closed, ...
-    ref_price: float        # reference price for the day (yesterday's close, adjusted)
-    matched_price: float    # last matched price; 0 before the first match -> we fall back to ref_price
+    trading_date: str
+    session: str
+    ref_price: float
+    matched_price: float
     price_change: float
     price_change_pct: float
     highest: float
     lowest: float
     avg_price: float
     volume: float
-    matched: bool           # False = no trade yet today, so price_change is 0 by construction
+    matched: bool
 
 
 def _f(v) -> float:

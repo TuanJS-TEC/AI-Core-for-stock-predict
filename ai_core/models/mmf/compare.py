@@ -19,7 +19,7 @@ UNIMODAL = ("dl_price", "dl_fund", "dl_text")
 FUSION = ("fusion_concat", "fusion_attention", "stack")
 GROUPS = {"baseline": C.BASELINES, "unimodal": UNIMODAL, "fusion": FUSION}
 ABLATIONS = ("no_price", "no_fund", "no_text")
-# v2 price candidates (prereg appendix 2026-11-10): fixed before any of them was run
+
 V2 = tuple(f"{n}@{v}" for v in C.VARIANTS for n in (*C.V2_BASELINES[v], *C.V2_DL[v]))
 LADDER = (*((f"{m}@{v}", w) for m in ("logit_price", "gbm_price", "dl_price") for v, w in (("ext", m), ("ext_ctx", f"{m}@ext"))),
           *((f"hurdle_{k}_price@{v}", f"{k}_price{w}") for k in ("logit", "gbm") for v, w in (("base", ""), ("ext_ctx", "@ext_ctx"))))

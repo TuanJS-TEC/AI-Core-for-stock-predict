@@ -20,9 +20,9 @@ from ai_core.prices.splits import split_samples
 
 P = (0.20, 0.50, 0.80)
 TOL = 0.03
-LEVELS = paths.RANGECAST / "levels.json"     # the live numbers; no file = nothing pushed (R16 must have passed to make it)
-Z_TOL = 1e-3                                 # recomputed band quantiles may differ from the bundle's by this much
-R16_CODE_SHA256 = "c749e87b29b1772f93a8b46bab10e9df99a3a1baa62ca8adab9e52d798bea000"     # the code R16 scored
+LEVELS = paths.RANGECAST / "levels.json"
+Z_TOL = 1e-3
+R16_CODE_SHA256 = "c749e87b29b1772f93a8b46bab10e9df99a3a1baa62ca8adab9e52d798bea000"
 
 
 def z_levels(r, sig):
@@ -38,7 +38,7 @@ def level_pcts(sigma, z, lo_pct, hi_pct):
 def compute(frames, fold_list=None):
     """Per h and fold: fit on train + tune, the levels from calib, measured on the eval rows live predict would emit
     (the same split as rangecast.eval_fold). pooled counts over every row of every fold."""
-    from ai_core.models.rangecast.r13 import eligible_rows, folds     # not at module level: the live push imports us
+    from ai_core.models.rangecast.r13 import eligible_rows, folds
     fold_list = folds() if fold_list is None else fold_list
     mask = R.emission_mask(frames)
     pooled, by_fold = [], []
@@ -80,7 +80,6 @@ def grade(pooled):
     return {"outcome": "FAIL" if reasons else "PASS", "reasons": reasons}
 
 
-# --- the single run ---------------------------------------------------------------------------------------------------
 def code_sha256():
     here = Path(__file__).parent
     return hashlib.sha256(b"".join((here / f).read_bytes() for f in ("rangecast.py", "levels.py"))).hexdigest()
@@ -110,7 +109,6 @@ def run(snapshot_dir, out_root, dataset_id, code_sha):
     return d
 
 
-# --- the live numbers -------------------------------------------------------------------------------------------------
 def live_levels(frames, bundle):
     """{h: [z20, z50, z80]} on the calibration block the bundle's own two quantiles came from (train_bundle's last HOLD
     sessions). ValueError when those two can no longer be reproduced: the stored history moved under the bundle."""
@@ -156,7 +154,7 @@ def load_levels(path=LEVELS, bundle_path=R.BUNDLE, version=R.VERSION):
             if not (v["band"][0] < v["z"][0] and v["z"][-1] < v["band"][1]):
                 raise ValueError(f"h={h}: the levels are not inside the band quantiles")
         return out
-    except Exception as e:      # any broken content: the push must go on
+    except Exception as e:
         print(f"levels: WARNING {path} not used: {e!r}")
         return None
 

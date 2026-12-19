@@ -47,9 +47,9 @@ class FusionNet(nn.Module):
 
     def forward(self, x_price, x_text, x_fund, ticker):
         x = {"price": x_price, "text": x_text, "fund": x_fund}
-        z = torch.stack([self.enc[b](x[b]) for b in self.branches], 1)      # (B, K, D)
+        z = torch.stack([self.enc[b](x[b]) for b in self.branches], 1)
         if self.fusion == "attention":
             z, w = self.attn(self.query.expand(len(z), -1, -1), z, z)
-            self.last_weights = w[:, 0]                                      # (B, 1, K) -> (B, K)
+            self.last_weights = w[:, 0]
         z = z.flatten(1) if self.fusion == "concat" else z[:, 0]
         return self.out(self.drop(torch.cat([z, self.ticker(ticker)], 1)))

@@ -82,14 +82,13 @@ def test_ok_labels_match_independent_computation():
     r, th = out.loc[ok, "realized_return"].to_numpy(), out.loc[ok, "theta_used"].to_numpy()
     expected = [2 if x > t else 0 if x < -t else 1 for x, t in zip(r, th)]
     assert out.loc[ok, "label"].astype(int).tolist() == expected
-    assert min(expected.count(c) for c in (0, 1, 2)) >= 10  # all three classes, non-trivially
+    assert min(expected.count(c) for c in (0, 1, 2)) >= 10
     assert str(out["label"].dtype) == "Int64"
     assert out.loc[~ok, "label"].isna().all()
     assert {"not_matured", "missing_session", "bad_sigma"} <= set(out["status"])
 
 
-# --- nhãn trung hòa thị trường "xs" (phụ lục 2026-11-11) ---
-from ai_core.prices.labels import make_xs_labels  # noqa: E402
+from ai_core.prices.labels import make_xs_labels
 
 XS_SYMS = ["A", "B", "C", "D"]
 
@@ -121,7 +120,7 @@ def test_xs_columns_and_formula():
 
 def test_xs_market_shift_changes_no_label():
     rets = _xs_rets()
-    shift = np.random.default_rng(1).normal(0, 0.03, (len(rets), 1))     # cùng một cú sốc cho mọi mã mỗi phiên
+    shift = np.random.default_rng(1).normal(0, 0.03, (len(rets), 1))
     a, b = make_xs_labels(_xs_frames(rets), 2), make_xs_labels(_xs_frames(rets + shift), 2)
     for s in XS_SYMS:
         pd.testing.assert_series_equal(a[s]["label"], b[s]["label"])
@@ -133,9 +132,9 @@ def test_xs_no_lookahead():
     h, t = 5, 68
     rets = _xs_rets()
     base = make_xs_labels(_xs_frames(rets), h)
-    late = rets.copy(); late[t + h + 1:] += 0.05 * np.arange(len(XS_SYMS))   # đổi giá sau t+h, khác nhau theo mã
+    late = rets.copy(); late[t + h + 1:] += 0.05 * np.arange(len(XS_SYMS))
     other = make_xs_labels(_xs_frames(late), h)
-    nxt = rets.copy(); nxt[t + 1:] += 0.05 * np.arange(len(XS_SYMS))         # đổi từ hàng t+1
+    nxt = rets.copy(); nxt[t + 1:] += 0.05 * np.arange(len(XS_SYMS))
     theta = make_xs_labels(_xs_frames(nxt), h)
     for s in XS_SYMS:
         pd.testing.assert_series_equal(base[s]["label"].iloc[:t + 1], other[s]["label"].iloc[:t + 1])
@@ -151,7 +150,7 @@ def test_xs_missing_close_of_one_symbol_blocks_every_symbol():
         assert (out[s]["status"].iloc[g - h:g + 1] == "missing_session").all()
         assert out[s]["label"].iloc[g - h:g + 1].isna().all()
         assert out[s]["status"].iloc[g - h - 1] == "ok"
-        assert (out[s]["status"].iloc[g + 1:-h] != "ok").all()               # cửa sổ 60 phiên chứa phiên thiếu: không ok
+        assert (out[s]["status"].iloc[g + 1:-h] != "ok").all()
 
 
 def test_xs_up_and_down_roughly_balanced():
@@ -161,8 +160,7 @@ def test_xs_up_and_down_roughly_balanced():
     assert up > 0.15 and down > 0.15 and abs(up - down) < 0.1
 
 
-# --- nhãn độ lớn biến động "mag" (phụ lục 2026-11-12) ---
-from ai_core.prices.labels import make_mag_labels  # noqa: E402
+from ai_core.prices.labels import make_mag_labels
 
 MAG_SYMS = ["A", "B", "C", "D", "E"]
 
@@ -185,7 +183,7 @@ def test_mag_formula_and_base_rate():
     r = np.abs(rets[t + 1:t + h + 1].sum(axis=0))
     assert math.isclose(a["theta_used"].iloc[t], np.median(r), rel_tol=1e-9)
     assert [int(out[s]["label"].iloc[t]) for s in MAG_SYMS] == [int(x > np.median(r)) for x in r]
-    assert sum(int(out[s]["label"].iloc[t]) for s in MAG_SYMS) == 2            # 5 mã: 2 Mạnh, mã ở trung vị là Yếu
+    assert sum(int(out[s]["label"].iloc[t]) for s in MAG_SYMS) == 2
     assert (a["status"].iloc[-h:] == "not_matured").all() and a["label"].iloc[-h:].isna().all()
     assert set(a["label"].dropna().unique()) <= {0, 1}
 
@@ -194,16 +192,16 @@ def test_mag_no_lookahead_and_missing_and_seam():
     h = 2
     rets = _mag_rets()
     base = make_mag_labels(_mag_frames(rets), h)
-    late = rets.copy(); late[40:] += 0.02                                       # đổi tương lai sau phiên 39
+    late = rets.copy(); late[40:] += 0.02
     changed = make_mag_labels(_mag_frames(late), h)
     for s in MAG_SYMS:
         pd.testing.assert_series_equal(base[s]["label"].iloc[:38], changed[s]["label"].iloc[:38])
-    fr = _mag_frames(rets); fr["B"].iloc[20, 0] = np.nan                        # B thiếu phiên 20
+    fr = _mag_frames(rets); fr["B"].iloc[20, 0] = np.nan
     miss = make_mag_labels(fr, h)
     assert (miss["A"]["status"].iloc[18:21] == "missing_session").all() and miss["A"]["status"].iloc[17] == "ok"
-    jump = rets.copy(); jump[20, 2] = 0.2                                       # C nhảy 22% ở phiên 20
+    jump = rets.copy(); jump[20, 2] = 0.2
     sm = make_mag_labels(_mag_frames(jump), h)
     assert (sm["C"]["status"].iloc[18:20] == "seam").all() and sm["C"]["label"].iloc[18:20].isna().all()
     assert sm["A"]["status"].iloc[18] == "ok"
-    r = np.abs(jump[19:21].sum(axis=0))[[0, 1, 3, 4]]                           # trung vị không tính C
+    r = np.abs(jump[19:21].sum(axis=0))[[0, 1, 3, 4]]
     assert math.isclose(sm["A"]["theta_used"].iloc[18], np.median(r), rel_tol=1e-9)

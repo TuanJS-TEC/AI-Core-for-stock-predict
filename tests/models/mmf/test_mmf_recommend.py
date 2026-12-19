@@ -23,7 +23,7 @@ def test_trade_return_uses_next_open_and_exit_close():
     r = R.trade_return(f, 2, cost=0.0045)
     assert r.iloc[0] == pytest.approx(np.log(f.close.iloc[3] / f.open.iloc[1]) - 0.0045)
     assert r.iloc[-1:].isna().all()
-    assert r.isna().sum() == 3     # t + h + 1 past the last bar
+    assert r.isna().sum() == 3
 
 
 def test_trade_return_is_per_symbol_and_keeps_the_frame_order():
@@ -33,7 +33,7 @@ def test_trade_return_is_per_symbol_and_keeps_the_frame_order():
     assert r.index.equals(f.index)
     assert r.loc[0] == pytest.approx(np.log(23 / 11))
     assert r.loc[8] == pytest.approx(np.log(23 * 3 / 22))
-    assert np.isnan(r.loc[5])      # never reads the next symbol's bars
+    assert np.isnan(r.loc[5])
 
 
 def test_margin_needs_min_trades():
@@ -59,7 +59,7 @@ def test_simulate_reports_coverage_with_result():
     k = d.p_up - d.p_down >= 0.1
     assert out["n"] == k.sum() and out["coverage"] == pytest.approx(k.mean()) and out["n_days"] == d[k].as_of_session.nunique()
     assert out["mean_net"] == pytest.approx(0.02)
-    assert out["rand_median"] == pytest.approx(d.net_ret.mean(), abs=2e-3)   # random draw of the same size: no edge
+    assert out["rand_median"] == pytest.approx(d.net_ret.mean(), abs=2e-3)
     assert out["ci_lo"] == pytest.approx(0.02) and out["ci_hi"] == pytest.approx(0.02)
 
 
@@ -72,8 +72,8 @@ def test_block_rows_read_no_price_after_the_block():
     f, end = _toy_prices(), pd.bdate_range("2024-01-01", periods=8)[5]
     rows = f.loc[f.as_of_session <= end, ["symbol", "as_of_session"]]
     a = R.with_net_ret(rows, f, 2, end, cost=0.0)
-    assert a.net_ret.iloc[2] == pytest.approx(np.log(f.close.iloc[5] / f.open.iloc[3]))     # exit on the block's last session stays
-    assert a.net_ret.iloc[3:].isna().all()                                                  # exit past it does not
+    assert a.net_ret.iloc[2] == pytest.approx(np.log(f.close.iloc[5] / f.open.iloc[3]))
+    assert a.net_ret.iloc[3:].isna().all()
     later = f.assign(close=f.close.where(f.as_of_session <= end, 999.0), open=f.open.where(f.as_of_session <= end, 999.0))
     pd.testing.assert_series_equal(a.net_ret, R.with_net_ret(rows, later, 2, end, cost=0.0).net_ret)
 

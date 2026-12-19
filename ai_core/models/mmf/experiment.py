@@ -36,15 +36,15 @@ class Bundle:
     dataset_id: str | None
     frame: pd.DataFrame
     scaled: pd.DataFrame
-    blocks: dict             # block -> usable rows kept by the windows, in Samples order
-    samples: dict            # block -> Samples
+    blocks: dict
+    samples: dict
     tickers: list
-    prior: dict              # symbol -> class frequency on train (3,)
-    price_cols: list | None = None   # columns of the price window; None = GROUPS["price"] (v1)
-    variant: str | None = None       # key of C.VARIANTS; None = v1
-    aux_id: str | None = None        # frozen aux directory the variant was built from
-    label_kind: str = "adaptive"     # "xs" = market-neutral labels (prereg addendum 2026-11-11)
-    fund_cols: list | None = None    # columns of the financial vector; None = GROUPS["fund"] (annual, v1)
+    prior: dict
+    price_cols: list | None = None
+    variant: str | None = None
+    aux_id: str | None = None
+    label_kind: str = "adaptive"
+    fund_cols: list | None = None
 
 
 def _class_prior(train, tickers):
@@ -135,7 +135,6 @@ def shuffle_train_labels(b, seed=0):
     grid[tr.ticker, pos] = tr.y
     y = grid[tr.ticker, np.random.default_rng(seed).permutation(len(dates))[pos]]
     train = b.blocks["train"].assign(label=np.where(y >= 0, y, np.nan))
-    # ponytail: frame keeps true labels, only prior_adaptive reads them there and only once matured
     return replace(b, blocks={**b.blocks, "train": train}, samples={**b.samples, "train": replace(tr, y=y)},
                    prior=_class_prior(train, b.tickers))
 
@@ -179,7 +178,7 @@ def _write_preds(path, b, arm, seed, price_kind, probs, alpha):
 
 def _run_meta(b):
     meta = {"dataset_id": b.dataset_id, "nlp_version": b.nlp_version, "h": b.h, "fold": b.fold.name}
-    if b.label_kind != "adaptive":       # v1 files carry no label_kind column and stay reusable
+    if b.label_kind != "adaptive":
         meta["label_kind"] = b.label_kind
     return meta if b.aux_id is None else {**meta, "aux_id": b.aux_id}
 

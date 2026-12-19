@@ -30,7 +30,7 @@ def _prior_adaptive(frame, rows):
     out = np.empty((len(rows), 3))
     for i, (s, t) in enumerate(zip(rows["symbol"].astype(str), rows["as_of_session"])):
         end, y = hist.get(s, (np.empty(0), np.empty(0, int)))
-        out[i] = _laplace(y[end <= np.datetime64(t)][-ADAPT_N:])      # empty -> uniform
+        out[i] = _laplace(y[end <= np.datetime64(t)][-ADAPT_N:])
     return out
 
 
@@ -62,7 +62,6 @@ def predict_baseline(name, blocks, scaled, frame, price_cols=None, fund_cols=Non
     kind, group = name.split("_")[-2:]
     use = {"price": price_cols, "fund": fund_cols}
     cols = [c for g in SUFFIX[group] for c in (GROUPS[g] if use.get(g) is None else use[g])]
-    # ponytail: NaN -> 0 (the train mean after scaling) for the logit; GBM takes NaN natively
     def x(k):
         v = scaled.loc[blocks[k].index, cols].to_numpy(float)
         return np.nan_to_num(v) if kind == "logit" else v
@@ -70,7 +69,7 @@ def predict_baseline(name, blocks, scaled, frame, price_cols=None, fund_cols=Non
     xt, yt = x("train"), blocks["train"]["label"].to_numpy(dtype="float")
     ok = ~np.isnan(yt)
     xt, yt, xs = xt[ok], yt[ok].astype(int), {k: x(k) for k in outs}
-    if name in C.HURDLE:      # stage 1: does the price leave the flat band; stage 2, on the movers only: up or down
+    if name in C.HURDLE:
         move = yt != 1
         pm, pu = _stage(kind, xt, move, xs), _stage(kind, xt[move], yt[move] == 2, xs)
         return {k: np.column_stack([pm[k] * (1 - pu[k]), 1 - pm[k], pm[k] * pu[k]]) for k in outs}

@@ -17,13 +17,12 @@ from . import trial_forecast as tf
 from ai_core.news.entities import Linker, load_aliases
 from ai_core.news.pipeline import load_results, process
 
-# (name, train_start, val_start, test_start, test_end); windows are [start, next start)
 FOLDS = [("A", "2022-01-01", "2024-01-01", "2024-07-01", "2025-01-01"),
          ("B", "2022-01-01", "2025-01-01", "2025-07-01", "2026-01-01"),
          ("C", "2022-01-01", "2026-01-01", "2026-07-01", "2026-12-31")]
 PRICE = ["ret1", "ret5", "vol10"]
 CS = [0.01, 0.1, 1.0, 10.0]
-RANK_COLS = {"none": [], "counts": tf.COUNTS, "all": tf.COUNTS + tf.SENT}   # cross-sectional de-drifting
+RANK_COLS = {"none": [], "counts": tf.COUNTS, "all": tf.COUNTS + tf.SENT}
 
 
 def nlp_model(c, name, val_start, test_start, out_root=paths.NEWS / "models"):
@@ -36,7 +35,7 @@ def nlp_model(c, name, val_start, test_start, out_root=paths.NEWS / "models"):
     f1 = phobert.train([X[i] for i in tr], [y[i] for i in tr], [X[i] for i in va], [y[i] for i in va], out)
     print(f"fold {name}: NLP train {len(tr)} labels, val {len(va)} labels, best val macro-F1 {f1:.3f}")
     version = f"phobert-fold{name}"
-    c.execute("DELETE FROM article_company_result WHERE nlp_model_version=?", (version,))  # retrain => rescore
+    c.execute("DELETE FROM article_company_result WHERE nlp_model_version=?", (version,))
     process(c, phobert.PhoBert(str(out), version), Linker(load_aliases()))
     return version
 
@@ -52,11 +51,11 @@ def _auc(model, d, cols, h):
 
 
 def _split(d, h, train_start, val_start, test_start, test_end, purge=None):
-    d = d.dropna(subset=PRICE + [f"y{h}"]).sort_values(["date", "symbol"], kind="stable")   # unstable sort reorders same-day rows when unrelated rows are added, which flips model picks
+    d = d.dropna(subset=PRICE + [f"y{h}"]).sort_values(["date", "symbol"], kind="stable")
     dates = sorted(d.date.unique())
     pos = lambda t: next(i for i, x in enumerate(dates) if x >= pd.Timestamp(t))
     i0, iv, it = pos(train_start), pos(val_start), pos(test_start)
-    p = h if purge is None else purge   # purge p sessions before each boundary: a label at day i looks h sessions ahead
+    p = h if purge is None else purge
     return (d[d.date.isin(dates[i0:iv - p])], d[d.date.isin(dates[iv:max(it - p, iv)])],
             d[d.date.isin(dates[i0:it - p])], d[(d.date >= dates[it]) & (d.date < pd.Timestamp(test_end))])
 
@@ -94,7 +93,7 @@ def main(argv=None):
     prices = tf.load_prices(a.prices)
     for h in (2, 5):
         prices = tf.add_targets(prices, h, a.target)
-    prices = prices[prices.date >= "2021-10-21"]   # first collected news day
+    prices = prices[prices.date >= "2021-10-21"]
     extras = {k: v for k, v in (("fund", fundamentals.FUND), ("bctc", fundamentals.BCTC), ("news3", tf.NEWS3)) if getattr(a, k)}
     rows = []
     for name, t0, v0, s0, e0 in FOLDS:
@@ -107,7 +106,7 @@ def main(argv=None):
         if a.bctc:
             d = fundamentals.add_bctc(d, fundamentals.bctc_features())
         if a.news3:
-            d = tf.add_news_surprise(d)   # on raw counts, before rank_cs
+            d = tf.add_news_surprise(d)
         ds = {rk: (tf.rank_cs(d, cols) if cols else d) for rk, cols in RANK_COLS.items()}
         for h in (2, 5):
             r, pick, ntr, nva, nte = forecast_fold(ds, h, t0, v0, s0, e0, extras)

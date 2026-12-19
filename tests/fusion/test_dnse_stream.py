@@ -3,11 +3,11 @@ import json
 
 import pytest
 
-pytest.importorskip("vnstock_oapi.stream")  # only in ~/.venv_6x
+pytest.importorskip("vnstock_oapi.stream")
 
-from vnstock_oapi.stream import Frame  # noqa: E402
+from vnstock_oapi.stream import Frame
 
-from ai_core.fusion import dnse_stream  # noqa: E402
+from ai_core.fusion import dnse_stream
 
 
 class FakeClient:

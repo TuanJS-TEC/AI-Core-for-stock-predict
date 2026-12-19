@@ -34,7 +34,7 @@ def test_gap_not_in_holidays_is_reported_and_left_nan(stock):
     assert list(panel.gaps) == [GAP]
     bars = panel.on_calendar("AAA")
     assert bars.loc[GAP].isna().all()
-    assert bars.loc[NEXT].notna().all()          # không điền: hàng liền sau vẫn là giá thật
+    assert bars.loc[NEXT].notna().all()
     assert bars.loc[NEXT, "close"] == pytest.approx(10.0 + 41 * 0.1)
 
 

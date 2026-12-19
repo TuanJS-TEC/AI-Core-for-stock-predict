@@ -30,13 +30,13 @@ def rows(symbol, df):
 
 def sync(symbols, fetch=None, delay=1.0):
     if fetch is None:
-        from vnstock import Market   # vnstock 6, only in ~/.venv_6x
+        from vnstock import Market
         fetch = lambda s: Market("tcbs").equity(s).supply_demand_daily()
     parts, failed = [], []
     for s in symbols:
         try:
             parts.append(rows(s, fetch(s)))
-        except Exception as e:       # one bad symbol must not lose the day for the others
+        except Exception as e:
             failed.append(s)
             log.warning("%s: %s: %s", s, type(e).__name__, str(e)[:200])
         time.sleep(delay)

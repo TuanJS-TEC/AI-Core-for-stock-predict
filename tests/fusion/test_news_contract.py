@@ -9,15 +9,14 @@ from ai_core.fusion import live, news_snapshot
 from ai_core.fusion.stocksense import push_ranges
 from ai_core.news import storage
 
-from .test_stocksense import all_rows, pg, rng  # noqa: F401  (pg is a fixture)
+from .test_stocksense import all_rows, pg, rng
 
-DAY = "2026-11-12"                       # forecast cutoff: 15:00 Vietnam = 08:00 UTC
+DAY = "2026-11-12"
 NOW = pd.Timestamp(f"{DAY} 16:00", tz="Asia/Ho_Chi_Minh")
-# symbol -> (news_status, has_news, sentiment_24h, risk_flags)
 EXPECTED = {
     "FPT": ("ok", True, 0.1, ["prosecution", "sanction"]),
     "VNM": ("ok", False, None, []),
-    "VIC": ("ok", True, 0.6, []),            # price seam: the decision is DATA_INVALID, the news is still shipped
+    "VIC": ("ok", True, 0.6, []),
     "KDH": ("unsupported", False, None, []),
 }
 
@@ -49,16 +48,15 @@ def sq():
     c = storage.connect(":memory:")
     article(c, "positive", f"{DAY}T06:00:00Z", pos=0.7, neg=0.1, text="Doanh nghiệp bị xử phạt 100 triệu đồng")
     article(c, "negative", f"{DAY}T02:00:00Z", pos=0.1, neg=0.5)
-    article(c, "48h-old", "2026-11-10T08:00:00Z", pos=0.0, neg=1.0, text="Cựu lãnh đạo bị khởi tố")   # flags yes, 24h mean no
+    article(c, "48h-old", "2026-11-10T08:00:00Z", pos=0.0, neg=1.0, text="Cựu lãnh đạo bị khởi tố")
     article(c, "uncertain", f"{DAY}T07:00:00Z", pos=0.0, neg=1.0, uncertain=1)
-    # none of these may reach the snapshot; each would add a flag if it did
     article(c, "after-cutoff", f"{DAY}T08:00:01Z", text="Tài sản bị kê biên")
     article(c, "too-old", "2026-11-09T07:59:59Z", text="Công ty chậm thanh toán trái phiếu")
     article(c, "market", f"{DAY}T06:00:00Z", relation="market", text="Tài khoản bị phong tỏa")
     article(c, "duplicate", f"{DAY}T06:00:00Z", representative=0, text="Tài sản bị phát mại")
     article(c, "other-model", f"{DAY}T06:00:00Z", model="phobert-phobert-v1", text="Ngân hàng siết nợ")
     article(c, "seam", f"{DAY}T06:00:00Z", symbol="VIC", pos=0.7, neg=0.1)
-    live.main(now=NOW, c=c, hist=history(), dirp={})       # still runs next to news_snapshot until PR 3
+    live.main(now=NOW, c=c, hist=history(), dirp={})
     news_snapshot.main(now=NOW, c=c, hist=history())
     for s in EXPECTED:
         r = rng(symbol=s, base_date=DAY)

@@ -34,8 +34,6 @@ def process(c, model, linker, abstain_entropy=None, batch=64):
         sents = split_sentences(v["normalized_text"])
         filing = v["document_type"] == "financial_narrative"
         if filing:
-            # an issuer's own filing ("SYM: Giải trình ..."): the issuer is the title prefix, and every sentence of the
-            # narrative is about it even though few name it, so the linker and sentence selection would miss it
             eid = issuer.get((v["title"] or "").split(":")[0].strip())
             links = [Link(eid, linker.symbol[eid], "direct", 1.0, True, [])] if eid else []
         else:
@@ -59,8 +57,6 @@ def process(c, model, linker, abstain_entropy=None, batch=64):
                 no_passage += 1
     log.info("process: %d (article, company) passages to score; %d versions linked nothing, %d links gave no passage",
              len(todo), no_link, no_passage)
-    # ponytail: a version that links nothing writes no result row, so it is re-linked on every process run
-    # (79 of 17,062 as of 2026-10-26, ~0.5%). Store a sentinel row if that ever stops being free.
     n = 0
     for i in range(0, len(todo), batch):
         chunk = todo[i:i + batch]
@@ -102,7 +98,7 @@ def snapshots(c, symbols, cutoffs, mode, model_version):
     results = load_results(c, model_version)
     out = []
     for s in symbols:
-        mine = [r for r in results if r.symbol == s]   # build_snapshot scans its input per cutoff
+        mine = [r for r in results if r.symbol == s]
         for cut in cutoffs:
             snap = build_snapshot(mine, s, cut, mode, model_version)
             key = (s, cut.strftime("%Y-%m-%dT%H:%M:%SZ"), FEATURE_VERSION, model_version, mode)
@@ -133,8 +129,6 @@ def sentiment_vs_price(c, quotes, model_version, cutoff=None):
     from datetime import datetime, timezone
     cutoff = cutoff or datetime.now(timezone.utc)
     results = load_results(c, model_version)
-    # equal-weight market proxy over the quoted symbols: on a day when the whole board moves together, the raw
-    # sign carries almost no per-ticker information (same proxy as trial_forecast --target excess)
     traded = [q.price_change_pct for q in quotes if q.matched]
     mkt = sum(traded) / len(traded) if traded else 0.0
     log.info("market proxy (equal-weight over %d traded symbols): %+.2f%%", len(traded), mkt)

@@ -35,7 +35,7 @@ class RiskTest(unittest.TestCase):
         for key, (pos, neg) in CASES.items():
             for t in pos:
                 self.assertIn(key, risk_flags(t), t)
-                self.assertIn(key, risk_flags(t.upper()), t)   # case-insensitive
+                self.assertIn(key, risk_flags(t.upper()), t)
             for t in neg:
                 self.assertNotIn(key, risk_flags(t), t)
 

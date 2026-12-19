@@ -1,9 +1,7 @@
-# secrets
 .finhay_key
 .env
 .env.*
 
-# python
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -14,12 +12,10 @@ __pycache__/
 .coverage
 htmlcov/
 
-# virtualenvs
 .venv/
 .venv_mmf/
 .venv*/
 
-# data and run outputs (small reference files live in config/, tracked data in data/finhay and data/global)
 data/prices/
 data/prices_ext/
 data/prices_2018/
@@ -38,7 +34,6 @@ data/crosscheck_tcbs.csv
 logs/
 *.log
 
-# local tooling and editors
 .superpowers/
 .gitnexus/
 .claude/
@@ -47,9 +42,7 @@ logs/
 .DS_Store
 *.swp
 
-# scratch
 vnstock-migration/
 data/dnse/
 
-# range_guard latch and its cleared records (ops state, not code)
 data/rangecast/guard_latch*.json

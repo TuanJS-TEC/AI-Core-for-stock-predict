@@ -9,13 +9,13 @@
 """
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]      # the directory holding pyproject.toml
+ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "config"
 LOGS = ROOT / "logs"
 DATA = ROOT / "data"
 PRICES = DATA / "prices"
 PRICES_EXT = DATA / "prices_ext"
 NEWS = DATA / "news"
-EVENTS = PRICES / "events"     # corporate-event calendar snapshots, one parquet per download day
-DNSE = DATA / "dnse"                # raw DNSE LightSpeed stream frames, one JSONL per day
-RANGECAST = DATA / "rangecast"     # price-range model: bundle, evaluation tables
+EVENTS = PRICES / "events"
+DNSE = DATA / "dnse"
+RANGECAST = DATA / "rangecast"

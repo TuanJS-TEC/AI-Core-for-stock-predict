@@ -18,22 +18,16 @@ from ai_core.news.contract import BACKTEST_DELAY
 from .trial_forecast import CLOSE_UTC
 
 FUND = ["has_fund", "np_yoy", "fund_age"]
-WINDOW_D = 90      # one reporting cycle: an older filing describes a superseded period
-CLIP = 2.0         # +360% (VIC H1/2026) and the like: a size cap, the sign carries most of it
-# annual statements (vnfinancialdata): banks and non-banks file the after-tax-profit line under different codes
+WINDOW_D = 90
+CLIP = 2.0
 NP_CODES = ["is_lai_lo_thuan_sau_thue", "is_loi_nhuan_sau_thue"]
-EQ_CODES = ["bs_von_chu_so_huu_4d280b22", "bs_von_chu_so_huu_6cda78ae"]   # non-bank / bank equity
+EQ_CODES = ["bs_von_chu_so_huu_4d280b22", "bs_von_chu_so_huu_6cda78ae"]
 BCTC = ["has_bctc", "bc_np_yoy", "bc_roe", "bc_lev", "bc_size"]
 
 _LNST = re.compile(r"lợi\s+nhuận[^.%]{0,40}?sau\s+thu|LNST", re.I)
 _PCT = re.compile(r"(\d+(?:[.,]\d+)?)\s*%")
 _DIR = re.compile(r"tăng|giảm", re.I)
-# another line item between the LNST mention and the %: the % is that item's (gross profit, revenue in POW's
-# bilingual tables). ponytail: amount-only filings (STB "là 1.319,2 tỷ, giảm 1.689,5 tỷ") are dropped, not
-# derived - OCR mixes . and , as separators; derive the % from the two amounts if coverage matters
 _OTHER = re.compile(r"lợi\s+nhuận|doanh\s+thu|chi\s+phí|thu\s+nhập\s+lãi|revenue|expense", re.I)
-# many filings state the separate (parent-only) LNST first; it can differ from the consolidated one in sign
-# (PLX FY2025 +13.8% vs -4%) or tenfold (VRE +928% vs +57%). The last scope word before the % decides.
 _SCOPE = re.compile(r"hợp\s+nhất|consolidated|riêng|công\s+ty\s+mẹ|separate|parent", re.I)
 
 
@@ -49,7 +43,7 @@ def profit_change(text):
             continue
         d = _DIR.findall(text, a.end(), m.start())
         if d:
-            v = float(m.group(1).replace(",", ".")) / 100      # 44,84% and 47.42% both occur: % never has thousands
+            v = float(m.group(1).replace(",", ".")) / 100
             v = v if d[-1].lower() == "tăng" else -v
             s = _SCOPE.findall(text, max(0, a.start() - 200), m.start())
             if s and s[-1].lower()[:3] in ("hợp", "con"):
@@ -72,7 +66,7 @@ def load(c):
             rows.append({"symbol": title.split(":")[0].strip(), "np_yoy": max(-CLIP, min(CLIP, y)),
                          "published_at": datetime.fromisoformat(pub.replace("Z", ""))})
     out = pd.DataFrame(rows, columns=["symbol", "published_at", "np_yoy"])
-    out["published_at"] = pd.to_datetime(out["published_at"])   # typed even when empty, for merge_asof
+    out["published_at"] = pd.to_datetime(out["published_at"])
     return out
 
 
@@ -83,7 +77,7 @@ def add_fund(df, fund):
     f = fund.assign(_avail=fund["published_at"] + BACKTEST_DELAY).drop(columns="published_at").sort_values("_avail")
     m = pd.merge_asof(d.sort_values("_cut"), f, left_on="_cut", right_on="_avail", by="symbol", direction="backward")
     age = (m["_cut"] - m["_avail"]).dt.total_seconds() / 86400
-    live = age <= WINDOW_D                                           # NaN age (no filing yet) compares False
+    live = age <= WINDOW_D
     m["has_fund"] = live.astype(float)
     m["np_yoy"] = m["np_yoy"].where(live, 0.0)
     m["fund_age"] = age.where(live, WINDOW_D)
@@ -97,7 +91,7 @@ def annual_wide(long):
     non-December filer matters. Never feed year Y into a snapshot cut before available_at."""
     w = long.pivot_table(index=["ticker", "year"], columns="item_code", values="value", aggfunc="first")
     w = w.reset_index().rename(columns={"ticker": "symbol"}).rename_axis(columns=None)
-    w["symbol"] = w["symbol"].astype(str)   # the dataset's arrow string dtype will not merge_asof with CSV symbols
+    w["symbol"] = w["symbol"].astype(str)
     w["available_at"] = pd.to_datetime((w["year"] + 1).astype(str) + "-04-01")
     return w
 
@@ -118,7 +112,7 @@ def bctc_features(path=paths.NEWS / "bctc.parquet"):
     w = annual_wide(pd.read_parquet(path)).sort_values(["symbol", "year"])
     first = lambda codes: w.reindex(columns=codes).bfill(axis=1).iloc[:, 0]
     np_, eq, ta = first(NP_CODES), first(EQ_CODES), w["bs_tong_tai_san"]
-    prev = np_.groupby(w["symbol"]).shift().where(w.groupby("symbol")["year"].diff() == 1)   # a gap year is no base
+    prev = np_.groupby(w["symbol"]).shift().where(w.groupby("symbol")["year"].diff() == 1)
     w["bc_np_yoy"] = ((np_ - prev) / prev.abs()).clip(-CLIP, CLIP)
     w["bc_roe"] = (np_ / eq).clip(-1, 1)
     w["bc_lev"] = 1 - eq / ta
@@ -131,7 +125,7 @@ def add_bctc(df, feats):
     if at most ~13 months old: a missed filing must not carry the year before forward. Imputation (explicit): no
     statement (SSI and other brokers are not in the dataset) or a missing ratio => has_bctc 0, every bc_* 0."""
     d = df.assign(_cut=df["date"].dt.normalize() + pd.Timedelta(hours=CLOSE_UTC.hour), _i=range(len(df)))
-    feats = feats.astype({"available_at": d["_cut"].dtype})   # merge_asof refuses mixed ns/us resolutions
+    feats = feats.astype({"available_at": d["_cut"].dtype})
     m = pd.merge_asof(d.sort_values("_cut"), feats.sort_values("available_at"), left_on="_cut",
                       right_on="available_at", by="symbol", direction="backward", tolerance=pd.Timedelta(days=400))
     m["has_bctc"] = m[BCTC[1:]].notna().all(axis=1).astype(float)

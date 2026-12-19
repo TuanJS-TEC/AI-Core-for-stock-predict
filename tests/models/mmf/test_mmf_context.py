@@ -30,7 +30,7 @@ def test_names_and_count():
     assert len(X.CTX_FEATS) == 19 and len(set(X.CTX_FEATS)) == 19 and not set(X.CTX_FEATS) & set(FEATURES)
     out = X.context_features(*world())
     assert list(out.columns) == ["symbol", "as_of_session", *X.CTX_FEATS] and len(out) == 40 * len(CAL)
-    assert np.isfinite(out[X.CTX_FEATS].to_numpy()[-40:]).all()          # the last session is fully defined
+    assert np.isfinite(out[X.CTX_FEATS].to_numpy()[-40:]).all()
 
 
 def test_prefix_invariance():
@@ -75,7 +75,7 @@ def test_missing_session_stays_nan():
     frames["S03"].loc[g] = np.nan
     out = feats(frames, index, glob)
     assert np.isnan(out.loc[("S03", g), "rel_ix5"]) and np.isnan(out.loc[("S03", g), "xs_rank5"])
-    assert np.isnan(out.loc[("S03", CAL[151]), "beta60"])                 # the window still holds the gap
+    assert np.isnan(out.loc[("S03", CAL[151]), "beta60"])
     assert np.isfinite(out.loc[("S04", g), X.CTX_FEATS].to_numpy(dtype=float)).all()
 
 

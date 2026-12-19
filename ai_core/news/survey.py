@@ -13,7 +13,7 @@ class TitleMatcher:
         self.pats = []
         for r in rows:
             if r["alias_type"] == "symbol" and r["alias"] in AMBIGUOUS_SYMBOLS:
-                continue   # too noisy on accent-folded lowercase titles
+                continue
             self.pats.append((r["symbol"], re.compile(rf"(?<!\w){re.escape(fold(r['alias']))}(?!\w)")))
 
     def match(self, title: str) -> set:

@@ -73,9 +73,9 @@ def sync_index(ext_dir=C.EXT_DIR, fetch=_fetch_index):
 
 @dataclass
 class Aux:
-    frames: dict             # external symbol -> OHLCV on the calendar
-    index: pd.DataFrame      # VNINDEX on the calendar
-    glob: pd.DataFrame       # long table series, date, close
+    frames: dict
+    index: pd.DataFrame
+    glob: pd.DataFrame
     aux_id: str | None
 
 

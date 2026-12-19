@@ -109,7 +109,7 @@ def import_csv(c, path, annotator_id, guideline_version):
     with open(path, encoding="utf-8-sig", newline="") as f:
         head = f.readline()
         f.seek(0)
-        delim = ";" if head.count(";") > head.count(",") else ","  # ponytail: some spreadsheet locales export ';'
+        delim = ";" if head.count(";") > head.count(",") else ","
         for r in csv.DictReader(f, delimiter=delim):
             lab = (r.get("label") or "").strip().lower()
             if not lab:

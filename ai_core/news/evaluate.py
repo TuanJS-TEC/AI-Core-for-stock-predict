@@ -19,7 +19,6 @@ def bootstrap_macro_f1(labels, probs, n=2000, seed=0):
     pred = np.array([LABELS[int(np.argmax(p))] for p in probs])
     rng = np.random.default_rng(seed)
     idx = rng.integers(0, len(y), size=(n, len(y)))
-    # same macro-F1 over all 3 LABELS as metrics(): a class absent from a resample's truth and predictions scores 0
     f = [f1_score(y[i], pred[i], labels=LABELS, average="macro", zero_division=0) for i in idx]
     lo, hi = np.percentile(f, [2.5, 97.5])
     return float(lo), float(hi)
@@ -79,7 +78,7 @@ def link_changes(c, old, new, stream):
             " FROM annotation_sample s JOIN document_version v USING (document_version_id) WHERE s.stream=?", (stream,)):
         o, n = pick(old, eid, title, text, pub), pick(new, eid, title, text, pub)
         if o is None and n is None:
-            ch = "same"                       # never linked under either: nothing changed
+            ch = "same"
         elif n is None:
             ch = "dropped"
         elif o is None:
@@ -104,7 +103,6 @@ def drop_stale_links(c, linker):
             linked[dv] = {l.entity_id for l in linker.link(title or "", text, pub or "")}
         if eid not in linked[dv]:
             stale.append((rid,))
-    # snapshot_lineage is derived and FK-references the results: drop those rows, snapshots must be rebuilt afterwards
     c.executemany("DELETE FROM snapshot_lineage WHERE result_id=?", stale)
     c.executemany("DELETE FROM article_company_result WHERE result_id=?", stale)
     c.commit()

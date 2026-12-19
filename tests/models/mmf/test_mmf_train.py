@@ -36,5 +36,5 @@ def test_returns_best_epoch_not_last():
 def test_unlabelled_rows_are_ignored():
     tr, tu = toy(200, 0), toy(50, 1)
     tr.y[:20] = -1; tu.y[:5] = -1
-    out = TR.fit_net(net, tr, tu, 59, "cpu", max_epochs=2)    # -1 reaching the loss would raise
+    out = TR.fit_net(net, tr, tu, 59, "cpu", max_epochs=2)
     assert np.isfinite(out["tune_nll"]) and not out["net"].training

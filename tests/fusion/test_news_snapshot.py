@@ -8,7 +8,7 @@ from ai_core.fusion import config as C
 from ai_core.fusion import news_snapshot
 from ai_core.news import storage
 
-from .test_news_contract import DAY, NOW, history, sq  # noqa: F401  (sq is a fixture: articles + fusion.live's rows)
+from .test_news_contract import DAY, NOW, history, sq
 
 COLS = "symbol, base_date, has_news, sentiment_mean_24h, risk_flags"
 
@@ -33,8 +33,7 @@ def test_a_rerun_keeps_the_first_snapshot(sq):
 
 
 def test_nothing_is_stored_before_the_cutoff(sq):
-    # a half-finished window must not be frozen: the 15:00 Vietnam cutoff has not passed yet
-    sq.execute("DELETE FROM news_snapshot")                 # the fixture already stored them at 16:00
+    sq.execute("DELETE FROM news_snapshot")
     news_snapshot.main(now=NOW.replace(hour=14, minute=59), c=sq, hist=history())
     assert snapshots(sq) == []
     assert news_snapshot.main(now=NOW.replace(hour=15, minute=0), c=sq, hist=history()) == len(C.UNIVERSE)

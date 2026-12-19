@@ -45,7 +45,7 @@ def train(train_texts, train_labels, val_texts, val_labels, out_dir, epochs=5, l
             opt.zero_grad()
         f1 = f1_score(yv, _predict_ids(model, tok, xv, dev, bs), average="macro")
         print(f"epoch {ep + 1}: val macro-F1 {f1:.3f}")
-        if f1 >= best:  # ties go to the later (more trained) epoch
+        if f1 >= best:
             best = f1
             model.save_pretrained(out)
             tok.save_pretrained(out)

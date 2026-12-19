@@ -39,11 +39,11 @@ class EntityTest(unittest.TestCase):
         ls = L.link("SSI báo lãi quý 3", "Chứng khoán SSI ghi nhận lãi. Vinhomes không liên quan.")
         d = {l.symbol: l for l in ls}
         self.assertEqual(d["SSI"].relation, "direct")
-        self.assertEqual(d["VHM"].relation, "ambiguous")  # one body mention only
+        self.assertEqual(d["VHM"].relation, "ambiguous")
 
     def test_currency_and_city_not_company(self):
         ls = L.link("", "Tổng vốn 5.000 tỷ VND tại TP.HCM, cổ phiếu HCM tăng.")
-        self.assertEqual([l.symbol for l in ls], ["HCM"])  # VND currency and TP.HCM place skipped
+        self.assertEqual([l.symbol for l in ls], ["HCM"])
 
     def test_alias_validity_window(self):
         rows = [dict(entity_id="X", symbol="X", legal_name="", alias="OldName", alias_type="brand",
@@ -126,7 +126,7 @@ class ConnectorTest(unittest.TestCase):
     def test_sitemap_and_timestamps(self):
         xml = "<urlset><url><loc>https://cafef.vn/a-1882610202045.chn</loc><lastmod>2026-10-20T20:45:58+07:00</lastmod><image:image><image:title>&lt;![CDATA[Tiêu đề A]]&gt;</image:title></image:image></url></urlset>"
         self.assertEqual(list(sitemap_entries(xml)), [("https://cafef.vn/a-1882610202045.chn", "2026-10-20T20:45:58+07:00", "Tiêu đề A")])
-        self.assertEqual(to_utc_iso("2026-10-20T18:14:00"), "2026-10-20T11:14:00Z")  # naive = +07:00
+        self.assertEqual(to_utc_iso("2026-10-20T18:14:00"), "2026-10-20T11:14:00Z")
 
     def test_cafef_bucket_selection(self):
         idx = "".join(f"<sitemap><loc>https://cafef.vn/sitemaps/sitemaps-2026-{m}-{a}-{b}.xml</loc></sitemap>" for m, a, b in [(10, 1, 5), (10, 6, 10), (9, 26, 30)])
@@ -158,7 +158,7 @@ class SsiQuotesTest(unittest.TestCase):
              "matchedPrice": 237000, "priceChange": 500, "priceChangePercent": 0.21,
              "highest": 241500, "lowest": 233900, "avgPrice": 238062.36, "nmTotalTradedQty": 2218600},
             {"stockSymbol": "ZZZ", "tradingDate": "20261026", "session": "P", "refPrice": 10000,
-             "matchedPrice": 0},                                   # pre-open: no trade yet
+             "matchedPrice": 0},
             {"stockSymbol": "OTHER", "refPrice": 1, "matchedPrice": 1, "tradingDate": "20261026"},
         ]}
 
@@ -168,11 +168,11 @@ class SsiQuotesTest(unittest.TestCase):
                 return json.dumps(board).encode()
 
         qs = {q.symbol: q for q in ssi.quotes(FakeFetcher(), ["VIC", "ZZZ", "NOTLISTED"])}
-        self.assertEqual(set(qs), {"VIC", "ZZZ"})                  # OTHER filtered out, NOTLISTED absent
+        self.assertEqual(set(qs), {"VIC", "ZZZ"})
         self.assertTrue(qs["VIC"].matched)
         self.assertAlmostEqual(qs["VIC"].price_change_pct, 0.21)
-        self.assertFalse(qs["ZZZ"].matched)                        # no trade
-        self.assertEqual(qs["ZZZ"].matched_price, 10000)           # falls back to the reference price
+        self.assertFalse(qs["ZZZ"].matched)
+        self.assertEqual(qs["ZZZ"].matched_price, 10000)
         self.assertEqual(qs["ZZZ"].price_change, 0.0)
 
     def test_empty_board_fails_loudly(self):
@@ -183,7 +183,7 @@ class SsiQuotesTest(unittest.TestCase):
             def get(self, url):
                 return json.dumps({"code": "X", "message": "nope", "data": []}).encode()
 
-        with self.assertRaises(RuntimeError):      # a silently empty board would look like "no price data"
+        with self.assertRaises(RuntimeError):
             ssi.quotes(FakeFetcher(), ["VIC"])
 
 
@@ -199,7 +199,7 @@ class HoseFilingTest(unittest.TestCase):
         from ai_core.news.connectors.hose import narrative
         t = narrative(self.PAGES)
         self.assertTrue(t.startswith("Lợi nhuận sau thuế quý 3"), t)
-        self.assertIn("doanh thu thuần bán hàng tăng mạnh.", t)   # OCR line break re-joined
+        self.assertIn("doanh thu thuần bán hàng tăng mạnh.", t)
         for junk in ("Kính gửi", "96.349", "Trân trọng", "Nơi nhận"):
             self.assertNotIn(junk, t)
 
@@ -230,7 +230,7 @@ class HoseFilingTest(unittest.TestCase):
         self.assertEqual(process(c, lexicon, L), 1)
         r = c.execute("SELECT symbol, relation, difficult, passage_text FROM article_company_result").fetchone()
         self.assertEqual((r[0], r[1], r[2]), ("FPT", "direct", 0))
-        self.assertIn("doanh thu thuần", r[3])   # the whole narrative, though it never names FPT
+        self.assertIn("doanh thu thuần", r[3])
 
 
 class LinkChangesTest(unittest.TestCase):

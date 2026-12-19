@@ -54,7 +54,7 @@ def test_shap_shares_sum_to_one_per_class(toy_net, toy_samples):
     t = X.shap_by_group(toy_net, toy_samples, toy_samples)
     assert np.allclose(t.groupby("class")["share"].sum(), 1)
     assert set(t["group"]) == {"price", "fund", "text"} and t["class"].nunique() == 3
-    assert isinstance(toy_net.ticker, torch.nn.Embedding)      # the caller's net is handed back whole
+    assert isinstance(toy_net.ticker, torch.nn.Embedding)
 
 
 def test_shap_finds_the_only_group_the_net_reads(toy_samples):
@@ -112,7 +112,7 @@ def test_cli_refuses_weights_that_do_not_reproduce_the_run(tmp_path):
     EX.run_all(None, (5,), [b.fold], run, "cpu", arms=("fusion_attention",), seeds=(59,), build=lambda *a: b, max_epochs=1)
     pt = run / "h5/A/fusion_attention/seed59.pt"
     state = torch.load(pt, map_location="cpu", weights_only=True)
-    state["out.weight"][0] += 1.0     # one class only: a shift on all three leaves softmax unchanged
+    state["out.weight"][0] += 1.0
     torch.save(state, pt)
     with pytest.raises(ValueError, match="do not reproduce"):
         X.load_checked_net(b, run, "fusion_attention")
@@ -134,7 +134,7 @@ def _block_preds(days, start, stop, block, wide_from):
     return d.assign(fold="A", arm="a", p_down=0.3, p_up=np.where(d.as_of_session >= days[wide_from], 0.7, 0.35))
 
 
-@pytest.mark.parametrize("bump_day", [120, 180])     # first session of eval, first session after eval
+@pytest.mark.parametrize("bump_day", [120, 180])
 def test_margin_and_scores_read_no_price_after_their_block(bump_day):
     """The rows of t = 117 and t = 177 would exit on sessions 120 and 180. A price there must change nothing."""
     b, days = _flat_market()
@@ -143,7 +143,7 @@ def test_margin_and_scores_read_no_price_after_their_block(bump_day):
     moved, _ = X._simulations(preds, _flat_market(bump_day)[0], "a")
     keys = ["m", "calib_mean_net", "calib_coverage", "calib_n", "mean_net", "coverage", "n"]
     assert {k: moved[k] for k in keys} == {k: base[k] for k in keys}
-    assert base["m"] == 0.0 and base["calib_n"] == 57 * 5 and base["n"] == 57 * 5     # t = 117 and t = 177 are out
+    assert base["m"] == 0.0 and base["calib_n"] == 57 * 5 and base["n"] == 57 * 5
 
 
 def _section_tables(mean, lo, hi, rand):

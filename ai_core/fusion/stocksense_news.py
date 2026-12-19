@@ -62,7 +62,6 @@ def push_news(sq, pg, model: str = MODEL) -> list[str]:
     (mark,) = pg.execute("SELECT max(processed_at) FROM nlp_news").fetchone()
     since = mark.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if mark else None
     rows = rows_since(sq, since, model)
-    # symbols added to StockSenseVN after the watermark moved past their rows get their whole history
     fresh = [s for (s,) in pg.execute(
         "SELECT symbol FROM symbols s WHERE NOT EXISTS (SELECT 1 FROM nlp_news n WHERE n.symbol = s.symbol)")]
     if fresh and since:

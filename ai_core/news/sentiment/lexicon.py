@@ -12,7 +12,7 @@ INVERT = [(r"giảm lỗ|lỗ giảm|thu hẹp lỗ|lỗ thu hẹp", +1), (r"kh�
 def predict(texts):
     out = []
     for t in texts:
-        t = re.sub(r"lãi suất|lãi vay", " ", t.lower())   # interest rate is not profit
+        t = re.sub(r"lãi suất|lãi vay", " ", t.lower())
         sp = sum(len(re.findall(rf"\b{w}\b", t)) for w in POS)
         sn = sum(len(re.findall(rf"\b{w}\b", t)) for w in NEG)
         for pat, sign in INVERT:

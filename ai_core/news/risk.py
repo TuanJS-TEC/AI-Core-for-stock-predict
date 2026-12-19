@@ -17,8 +17,6 @@ _CUE = r"(?:vay|nợ|nghĩa\s+vụ|công\s+ty\s+con|liên\s+kết|trái\s+phiế
 _G = r"(?<!thư\s)(?<!nhận\s)\bbảo\s+lãnh\b(?!\s+(?:phát\s+hành|thanh\s+toán|thực\s+hiện|dự\s+thầu))"
 
 FLAGS = {
-    # guaranteeing someone's debt: needs a borrower/debt cue in the same sentence; routine bank products
-    # (thư bảo lãnh, bảo lãnh phát hành/thanh toán/dự thầu) carry none or are excluded
     "guarantee": re.compile(
         rf"{_G}(?=[^.;]{{0,60}}\b{_CUE}\b)|\b{_CUE}\b[^.;]{{0,40}}{_G}", _F),
     "seizure": _p(r"kê\s+biên|phong\s+(?:tỏa|toả)|phát\s+mại|siết\s+nợ"),

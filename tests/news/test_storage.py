@@ -2,7 +2,6 @@ import sqlite3
 
 from ai_core.news import storage
 
-# the CREATE TABLE range_forecast of storage.py before sigma_pct, copied verbatim
 OLD_RANGE_FORECAST_DDL = """CREATE TABLE range_forecast (
                  symbol TEXT NOT NULL, base_date TEXT NOT NULL, h INTEGER NOT NULL, close REAL NOT NULL,
                  lo_pct REAL NOT NULL, hi_pct REAL NOT NULL, sigma REAL NOT NULL,

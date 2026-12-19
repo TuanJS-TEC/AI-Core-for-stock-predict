@@ -43,10 +43,9 @@ def test_unknown_features_or_weights_raise():
 
 
 def test_fit_prior_recovers_underweighted_positive():
-    # positives scored just under neutral: a_pos > 1 flips them, negatives untouched
     probs = [(0.45, 0.55, 0.0)] * 5 + [(0.1, 0.8, 0.1)] * 5 + [(0.0, 0.3, 0.7)] * 2
     labels = ["positive"] * 5 + ["neutral"] * 5 + ["negative"] * 2
-    assert fit_prior(probs, labels) == (1.25, 1.0, 1.0)     # smallest shift that fixes all positives (needs a_pos > 1.22)
+    assert fit_prior(probs, labels) == (1.25, 1.0, 1.0)
 
 def test_fit_prior_keeps_identity_when_already_right():
     assert fit_prior([(0.8, 0.1, 0.1), (0.1, 0.8, 0.1), (0.1, 0.1, 0.8)], ["positive", "neutral", "negative"]) == (1.0, 1.0, 1.0)

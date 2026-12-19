@@ -8,7 +8,7 @@ from ai_core.prices.splits import Fold
 
 SYMS = ["AAA", "BBB", "CCC"]
 DAYS = pd.bdate_range("2023-01-02", periods=400)
-FOLD = Fold("A", DAYS[199], DAYS[259], DAYS[319], DAYS[379])     # blocks of 200/60/60/60 sessions
+FOLD = Fold("A", DAYS[199], DAYS[259], DAYS[319], DAYS[379])
 
 
 def fake_frame():
@@ -89,12 +89,12 @@ def test_shuffle_changes_only_train_labels(tiny_bundle):
 
 def test_shuffle_uses_one_date_permutation_and_reaches_baselines(tiny_bundle):
     t = tiny_bundle.samples["train"]
-    t.y[:] = np.arange(len(t))                                      # label = row number, so each label names its source row
+    t.y[:] = np.arange(len(t))
     s = X.shuffle_train_labels(tiny_bundle)
     src = s.samples["train"].y
-    assert (t.symbol[src] == t.symbol).all()                        # labels stay within their symbol
+    assert (t.symbol[src] == t.symbol).all()
     moved = pd.DataFrame({"to": t.as_of, "sym": t.symbol, "frm": t.as_of[src]}).groupby("to")["frm"].agg(["nunique", "first"])
-    assert (moved["nunique"] == 1).all()                            # every symbol on a date reads from the same date
+    assert (moved["nunique"] == 1).all()
     assert moved["first"].is_unique and set(moved["first"]) == set(t.as_of) and (moved["first"] != moved.index).any()
     np.testing.assert_array_equal(s.blocks["train"]["label"].to_numpy(), src)
 
@@ -229,7 +229,7 @@ def test_fold_bundle_any_fold_scaler_from_train_only(monkeypatch):
     panel = SimpleNamespace(dataset_id="abc", ohlcv=dict.fromkeys(SYMS))
     b = X.fold_bundle(panel, 5, FOLD._replace(name="F"))
     assert (b.fold.name, b.h, b.nlp_version, b.dataset_id, b.tickers) == ("F", 5, C.FOLD_NLP["F"], "abc", SYMS)
-    frame.loc[frame.as_of_session > DAYS[199], "ret_5"] = 1e6       # after the train block: must not move the scaler
+    frame.loc[frame.as_of_session > DAYS[199], "ret_5"] = 1e6
     other = X.fold_bundle(panel, 5, FOLD._replace(name="F"))
     i = b.blocks["train"].index
     pd.testing.assert_series_equal(b.scaled.loc[i, "ret_5"], other.scaled.loc[i, "ret_5"])
@@ -270,7 +270,7 @@ def test_cli_label_xs_builds_xs_bundles_under_a_named_experiment(monkeypatch):
     assert got["dir"] == C.DATA / "exp/xs" / ("d" * 16)
     got["kw"]["build"](None, 5, FOLD)
     assert calls == ["xs"]
-    for argv in (["--label", "xs"], ["--smoke", "--label", "xs"]):      # never into runs/, smoke/ or shuffle/
+    for argv in (["--label", "xs"], ["--smoke", "--label", "xs"]):
         with pytest.raises(SystemExit):
             X.main(argv + ["--device", "cpu"])
 
@@ -285,10 +285,10 @@ def test_fold_bundle_passes_the_label_kind(monkeypatch):
 
 def test_files_of_another_label_kind_are_refused(tmp_path, tiny_bundle):
     X.run_baseline(tiny_bundle, "prior_fixed", tmp_path / "a.parquet")
-    assert "label_kind" not in pd.read_parquet(tmp_path / "a.parquet").columns      # v1 files keep their columns
+    assert "label_kind" not in pd.read_parquet(tmp_path / "a.parquet").columns
     xs = replace(tiny_bundle, label_kind="xs")
     with pytest.raises(ValueError, match="label_kind"):
         X.run_baseline(xs, "prior_fixed", tmp_path / "a.parquet")
     X.run_baseline(xs, "prior_fixed", tmp_path / "b.parquet")
     assert set(pd.read_parquet(tmp_path / "b.parquet")["label_kind"]) == {"xs"}
-    X.run_baseline(xs, "prior_fixed", tmp_path / "b.parquet")                       # same kind: reused
+    X.run_baseline(xs, "prior_fixed", tmp_path / "b.parquet")

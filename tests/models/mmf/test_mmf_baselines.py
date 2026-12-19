@@ -25,7 +25,7 @@ def test_prior_adaptive_uses_only_matured_labels():
     blocks = {"train": f.iloc[:100], "calib": f.iloc[100:200], "eval": f.iloc[200:]}
     g = f.copy()
     t = f.as_of_session.iloc[200]
-    g.loc[g.as_of_session >= t - pd.Timedelta(days=3), "label"] = 0   # label not yet matured at t
+    g.loc[g.as_of_session >= t - pd.Timedelta(days=3), "label"] = 0
     a = B.predict_baseline("prior_adaptive", blocks, f, f)["eval"][0]
     b = B.predict_baseline("prior_adaptive", {**blocks, "eval": g.iloc[200:]}, g, g)["eval"][0]
     assert a == pytest.approx(b)
@@ -40,7 +40,7 @@ def test_prior_adaptive_first_session_is_uniform():
 
 def test_predict_proba_maps_missing_class():
     x = np.random.default_rng(0).normal(size=(40, 2))
-    clf = HistGradientBoostingClassifier(max_iter=5).fit(x, np.resize([0, 2], 40))   # class 1 absent
+    clf = HistGradientBoostingClassifier(max_iter=5).fit(x, np.resize([0, 2], 40))
     p = B._proba(clf, x)
     assert p.shape == (40, 3) and (p[:, 1] == 0).all() and p.sum(1) == pytest.approx(1)
 

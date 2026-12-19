@@ -6,12 +6,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LAYOUT = {"data", "config", "logs"}
-OPTIONAL = {"docs/reports/mmf_lock_v2.json"}   # written by the single holdout run, if ever
+OPTIONAL = {"docs/reports/mmf_lock_v2.json"}
 CITED = re.compile(r"(?<![>\w/.-])((?:ai_core|jobs|tests|config|docs|requirements)/[\w./-]*\w)")
 
 
 def test_mmf_lock_is_never_edited():
-    # docs/mmf_thu_nghiem.md: the holdout is single-use and this lock records it
     got = hashlib.sha256((ROOT / "docs/reports/mmf_lock.json").read_bytes()).hexdigest()
     assert got == "c52a92faeab5b4cb1b024a9e238540a182a3916c9b72fbe09023876b75824ef7"
 

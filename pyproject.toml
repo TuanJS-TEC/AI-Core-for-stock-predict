@@ -2,7 +2,7 @@
 name = "ai-core"
 version = "0.1"
 requires-python = ">=3.14"
-dependencies = []   # each venv keeps its own requirements: NLP_Module/requirements.txt, Pipeline_V1.2/requirements.txt
+dependencies = []
 
 [build-system]
 requires = ["setuptools"]

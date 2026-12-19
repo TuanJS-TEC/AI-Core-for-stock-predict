@@ -88,7 +88,7 @@ def test_a_group_that_emits_too_little_fails():
 
 def test_one_symbol_below_the_emission_floor_fails_a_group_above_it():
     m = _good()
-    m["hose4"][5]["symbols"]["KDH"] = {"eligible": 500, "emitted": 489}      # 0.978; the group stays at 0.995
+    m["hose4"][5]["symbols"]["KDH"] = {"eligible": 500, "emitted": 489}
     got = r14.grade(m)["hose4"]
     assert got["outcome"] == "FAIL" and got["gates"] == {"K1": True, "K2": True, "K3": False}
 
@@ -102,7 +102,7 @@ def test_a_symbol_with_no_eligible_row_makes_its_group_invalid():
 def test_compute_survives_a_group_that_emits_nothing(data):
     hosts, guests, folds = data
     idc = guests["IDC"].copy()
-    idc.iloc[::20, :4] *= 1.15                       # a move above the HNX band every 20 sessions: always inside a seam
+    idc.iloc[::20, :4] *= 1.15
     got = r14.compute(hosts, {**guests, "IDC": idc}, folds, GROUPS)
     assert all(m["eligible"] > 0 and m["emitted"] == 0 for m in got["metrics"]["hnx3"].values())
     assert r14.grade(got["metrics"])["hnx3"]["outcome"] == "FAIL"
@@ -112,16 +112,14 @@ def test_compute_survives_a_group_that_emits_nothing(data):
 def test_a_fold_cut_short_leaves_k2_uncomputed(data):
     hosts, guests, folds = data
     idc = guests["IDC"].copy()
-    idc.iloc[415:] = np.nan                          # fold b keeps fewer than 20 sessions with a forecast
+    idc.iloc[415:] = np.nan
     got = r14.compute(hosts, {**guests, "IDC": idc}, folds, GROUPS)
     assert all(m["emitted"] > 0 and np.isnan(m["diff_hi"]) and m["min_block_starts"] == 0 for m in got["metrics"]["hnx3"].values())
     graded = r14.grade(got["metrics"])["hnx3"]
-    # sessions without prices have no label either, so they are not eligible and K3 holds: the missing blocks decide
     assert graded["outcome"] == "INVALID" and graded["gates"]["K3"] and graded["reasons"] == ["insufficient_bootstrap_blocks"]
     assert {"group": "hnx3", "h": 2, "fold": "a"}.items() <= next(r for r in got["blocks"] if r["group"] == "hnx3").items()
 
 
-# --- K2 blocks: BLOCK consecutive sessions of the calendar ------------------------------------------------------------
 SESSIONS = pd.bdate_range("2024-01-01", periods=200)
 
 
@@ -154,7 +152,6 @@ def test_without_a_hole_the_bounds_are_those_of_r13():
 
 
 def test_no_resampled_block_crosses_a_missing_session():
-    # a loss that is 0 before the hole and 1 after it: a block of one side only has a mean of exactly 0 or 1
     runs = [*range(0, 30), *range(31, 61)]
     dates = SESSIONS[runs]
     value = (np.arange(len(runs)) >= 30).astype(float)
@@ -163,7 +160,6 @@ def test_no_resampled_block_crosses_a_missing_session():
     assert r14.session_block_diff(value, np.zeros(60), dates, ["a"] * 60, SESSIONS, ["a"])[3]["a"]["block_starts"] == 22
 
 
-# --- classification order and key reconciliation ----------------------------------------------------------------------
 def test_ten_rows_out_of_a_thousand_is_a_fail_of_k3_not_invalid():
     m = _good()
     m["hnx3"][2].update(emitted=10, scored=10, diff_hi=float("nan"), min_block_starts=0,
@@ -211,7 +207,7 @@ def test_both_models_get_the_same_rows_labels_and_clip(data, monkeypatch):
 
 def test_compute_refuses_to_score_when_a_guest_changes_a_host(data, monkeypatch):
     real = r14.R.features
-    monkeypatch.setattr(r14.R, "features", lambda frames, market=None: real(frames))      # guests leak into *_mkt
+    monkeypatch.setattr(r14.R, "features", lambda frames, market=None: real(frames))
     with pytest.raises(ValueError, match="K0"):
         r14.compute(*data[:2], data[2], GROUPS)
 
@@ -240,7 +236,7 @@ def test_a_legal_hnx_step_costs_no_eligible_row(data, computed):
     """R14 erratum: the scorer dropped every HNX label window that held a legal move between 7.2% and 10%."""
     hosts, guests, folds = data
     idc = guests["IDC"].copy()
-    for k in (330, 450):                             # one inside each eval block
+    for k in (330, 450):
         idc.iloc[k:, :4] *= 1.095 * idc["close"].iloc[k - 1] / idc["close"].iloc[k]
     got = r14.compute(hosts, {**guests, "IDC": idc}, folds, GROUPS)
     for h in (2, 5):
@@ -248,7 +244,6 @@ def test_a_legal_hnx_step_costs_no_eligible_row(data, computed):
     assert not [r for r in got["excluded"] if r["symbol"] == "IDC" and r["reason"] == "seam"]
 
 
-# --- R14 erratum: eligibility compared key by key, not by row counts --------------------------------------------------
 def _eligible(frames, h, folds):
     """{(symbol, as_of_session, fold, h): reason} as the scorer sees them."""
     e = r14.r13.eligible_rows(frames, h, folds)
@@ -257,7 +252,7 @@ def _eligible(frames, h, folds):
 
 def _with_step(symbol, k, pct):
     f = _frames((symbol,), seed=90)[symbol]
-    f.iloc[:, :4] = 20 + (f.iloc[:, :4] - 20) * 0.05                     # calm series: only the injected step is large
+    f.iloc[:, :4] = 20 + (f.iloc[:, :4] - 20) * 0.05
     g = f.copy()
     g.iloc[k:, :4] *= (1 + pct) * f["close"].iloc[k - 1] / f["close"].iloc[k]
     return {symbol: f}, {symbol: g}
@@ -273,7 +268,7 @@ def test_a_step_changes_exactly_the_keys_whose_label_holds_it(data, h, symbol, p
     before, after = _eligible(calm, h, folds), _eligible(stepped, h, folds)
     day = calm[symbol].index
     changed = {k for k in before if before[k] != after[k]}
-    holds = {k for k in before if k[1] in set(day[350 - h:350])}          # label windows t+1..t+h that contain session 350
+    holds = {k for k in before if k[1] in set(day[350 - h:350])}
     assert before.keys() == after.keys() and len(holds) == h
     assert changed == (holds if flagged else set())
     assert all(before[k] == "" and after[k] == "seam" for k in changed)
@@ -283,7 +278,7 @@ def test_a_step_changes_exactly_the_keys_whose_label_holds_it(data, h, symbol, p
 def test_a_legal_hnx_step_does_not_bring_back_a_label_that_leaves_its_fold(data, h):
     folds = data[2]
     end = _frames(("IDC",))["IDC"].index.get_loc(folds[0].eval_end)
-    calm, stepped = _with_step("IDC", end + 1, 0.08)                       # the step is the first session after fold a
+    calm, stepped = _with_step("IDC", end + 1, 0.08)
     day = calm["IDC"].index
     after = _eligible(stepped, h, folds)
     assert after == _eligible(calm, h, folds)

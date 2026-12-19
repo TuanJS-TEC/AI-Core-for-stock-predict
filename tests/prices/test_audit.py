@@ -18,8 +18,8 @@ def _write(d, sym, days, close, volume=None):
 
 def _data(tmp_path):
     close = np.full(30, 10.0)
-    close[10:] *= 1.12          # +12% across the missing session 10
-    close[20:] *= 1.10          # a one-session +10% step
+    close[10:] *= 1.12
+    close[20:] *= 1.10
     volume = np.ones(30)
     volume[5] = 0
     keep = np.arange(30) != 10

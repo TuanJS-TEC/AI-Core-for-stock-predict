@@ -30,7 +30,7 @@ def test_to_forecast_maps_labels_and_probs():
 def test_to_forecast_hold_mid_only_with_weak_call():
     assert to_forecast(row(decision="NO_TRADE", p_strong=0.3, call="weak"))["confidence"] == "mid"
     assert to_forecast(row(decision="NO_TRADE", p_strong=0.3, call=None))["confidence"] == "low"
-    assert to_forecast(row(decision="LONG", call="strong"))["confidence"] == "low"     # direction is NO-GO: never above low
+    assert to_forecast(row(decision="LONG", call="strong"))["confidence"] == "low"
 
 
 def test_to_forecast_skips_invalid_and_incomplete():
@@ -47,7 +47,6 @@ def test_probs_edge_cases(ps, up, down):
     assert all(round(f[k], 7) == f[k] for k in ("up", "hold", "down"))
 
 
-# --- Postgres: the 4 tables the bridge touches, DDL copied from StockSenseVN db/migrations/001 (+ 023 analysis_enabled).
 DDL = """
 CREATE TABLE symbols (symbol varchar(12) PRIMARY KEY, analysis_enabled boolean NOT NULL DEFAULT false);
 CREATE TABLE market_batches (
@@ -128,7 +127,7 @@ def test_push_writes_batch_forecasts_summary(pg):
     sq = sq_with(row(h=2), row(h=5, decision="NO_TRADE", p_strong=0.3, call="weak"))
     assert push(sq, pg, VERSION) == 2
     assert one(pg, "SELECT data_date::text, model_version, state FROM market_batches") == ("2026-11-12", VERSION, "experimental")
-    assert one(pg, "SELECT labels_up, labels_hold, labels_down FROM market_summary") == (0, 1, 0)   # T+5 counts
+    assert one(pg, "SELECT labels_up, labels_hold, labels_down FROM market_summary") == (0, 1, 0)
     assert one(pg, "SELECT label, confidence FROM forecasts WHERE horizon = 't5'") == ("hold", "mid")
 
 
@@ -136,7 +135,7 @@ def test_push_is_idempotent(pg):
     sq = sq_with(row(h=2), row(h=5))
     push(sq, pg, VERSION)
     before = all_rows(pg, "SELECT * FROM forecasts ORDER BY horizon")
-    sq.execute("UPDATE fusion_decision SET p_strong = 0.99")          # rerun with different numbers
+    sq.execute("UPDATE fusion_decision SET p_strong = 0.99")
     assert push(sq, pg, VERSION) == 0
     assert all_rows(pg, "SELECT * FROM forecasts ORDER BY horizon") == before
     assert one(pg, "SELECT count(*) FROM market_batches") == (1,)
@@ -212,7 +211,7 @@ def test_push_reports_stored_rows_that_differ(pg, capsys):
     assert push(sq, pg, VERSION) == 0
     out = capsys.readouterr().out
     assert "2 stored forecasts differ" in out
-    push(sq, pg, VERSION)                                        # still differs: still reported, nothing rewritten
+    push(sq, pg, VERSION)
     assert one(pg, "SELECT max(probability_hold) FROM forecasts")[0] < 0.5
 
 
@@ -224,7 +223,6 @@ def test_push_since_skips_old_dates(pg):
     assert all_rows(pg, "SELECT data_date::text FROM market_batches") == [("2026-11-12",)]
 
 
-# --- price ranges (rangecast): migration 025 --------------------------------------------------------------------------
 from ai_core.fusion.news_snapshot import VERSION as NEWS_VERSION
 from ai_core.fusion.stocksense import push_ranges
 from ai_core.models.rangecast.rangecast import VERSION as RANGE_VERSION
@@ -341,7 +339,6 @@ def test_push_ranges_since_and_other_versions(pg):
     assert all_rows(pg, "SELECT data_date::text FROM market_batches") == [("2026-11-12",)]
 
 
-# --- price levels (R16): StockSenseVN column forecast_ranges.level_pcts ----------------------------------------------
 BAND_Z = (-1.3, 1.2)
 LEVELS = {2: {"z": [-1.0, -0.2, 0.9], "band": list(BAND_Z)}, 5: {"z": [-0.9, -0.3, 0.8], "band": list(BAND_Z)}}
 PCTS = "SELECT horizon, level_pcts FROM forecast_ranges ORDER BY horizon"
@@ -362,7 +359,7 @@ def test_push_ranges_stores_the_levels_of_the_row(pg, capsys):
 
 
 def test_push_ranges_gives_no_levels_to_a_row_of_another_calibration(pg, capsys):
-    assert push_ranges(sq_ranges([rng()]), pg, levels=LEVELS) == 1      # its band is not BAND_Z * sigma
+    assert push_ranges(sq_ranges([rng()]), pg, levels=LEVELS) == 1
     assert all_rows(pg, PCTS) == [("t5", None)]
     assert "WARNING" in capsys.readouterr().out
 
@@ -376,12 +373,12 @@ def test_push_ranges_gives_no_levels_to_a_symbol_r16_did_not_check(pg, capsys):
 
 
 def test_push_ranges_warns_when_the_clamp_changes_a_level(pg, capsys):
-    sq = sq_ranges([matched(sigma=0.5)])                                # band cut at the exchange limit on both sides
+    sq = sq_ranges([matched(sigma=0.5)])
     assert push_ranges(sq, pg, levels=LEVELS) == 1
     want = [np.expm1(5 * np.log(0.93)), np.expm1(-0.15), np.expm1(5 * np.log(1.07))]
     assert all_rows(pg, PCTS)[0][1] == pytest.approx(want, abs=1e-6)
     assert "WARNING" in capsys.readouterr().out
-    push_ranges(sq, pg, levels=LEVELS)                                  # already stored: no repeated warning
+    push_ranges(sq, pg, levels=LEVELS)
     assert "WARNING" not in capsys.readouterr().out
 
 
@@ -456,7 +453,6 @@ def test_main_passes_both_the_guard_state_and_the_live_levels_to_the_push(monkey
     assert seen["state"] == "production" and seen["levels"] == {"loaded": True}
 
 
-# --- sigma percentile: StockSenseVN column forecast_ranges.sigma_pct (migration 035) -------------------------------------
 def test_push_ranges_fills_sigma_pct(pg):
     assert push_ranges(sq_ranges([rng(sigma_pct=12.5), rng(h=2)]), pg) == 2
     assert all_rows(pg, "SELECT horizon, sigma_pct FROM forecast_ranges ORDER BY horizon") == [("t2", None), ("t5", 12.5)]

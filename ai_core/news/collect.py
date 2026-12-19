@@ -5,14 +5,14 @@ from . import storage
 from .connectors import cafef, hose, vietstock
 
 SOURCES = {"cafef": cafef, "vietstock": vietstock, "hose": hose}
-MAX_CONSECUTIVE_EMPTY = 5   # parser probably broken by a page-structure change
+MAX_CONSECUTIVE_EMPTY = 5
 log = logging.getLogger(__name__)
 
 
 def collect(c, fetcher, source, start, end, matcher=None, symbols=None, limit=None):
     mod, stored, empty = SOURCES[source], 0, 0
     if getattr(mod, "PREFILTERED", False):
-        matcher = None   # the connector filters by ticker itself
+        matcher = None
     want = set(symbols or (matcher_symbols(matcher) if matcher else []))
     log.info("collect %s %s..%s, prefilter=%s, symbols=%s, limit=%s",
              source, start, end, bool(matcher), sorted(want) or "all", limit)
@@ -34,7 +34,6 @@ def collect(c, fetcher, source, start, end, matcher=None, symbols=None, limit=No
                 continue
             log.info("match %s | %s", ",".join(sorted(hit)), (title or "")[:90])
         try:
-            # a connector that needs more than one request per document (attachments) fetches for itself
             doc = mod.fetch_parse(fetcher, url) if hasattr(mod, "fetch_parse") else mod.parse(fetcher.get(url), url)
         except Exception as e:
             storage.log_error(c, url, e)

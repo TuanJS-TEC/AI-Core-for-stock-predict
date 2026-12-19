@@ -82,12 +82,11 @@ def test_verdict_thresholds():
 
 def test_risk_level_percentiles():
     hist = np.arange(1.0, 101.0)
-    assert R.risk_level(np.r_[hist, 69.5]) == "normal" and R.risk_level(np.r_[hist, 70.5]) == "high"      # 69% / 70% of the past below
+    assert R.risk_level(np.r_[hist, 69.5]) == "normal" and R.risk_level(np.r_[hist, 70.5]) == "high"
     assert R.risk_level(np.r_[hist, 30.5]) == "low" and R.risk_level(np.r_[hist, 31.5]) == "normal"
-    assert R.risk_level(np.r_[np.arange(1.0, 40.0), 1000.0]) == "normal"      # fewer than 60 values
+    assert R.risk_level(np.r_[np.arange(1.0, 40.0), 1000.0]) == "normal"
 
 
-# --- live bundle and daily prediction -------------------------------------------------------------------------------
 from ai_core.news import storage
 
 
@@ -115,7 +114,7 @@ def test_predict_uses_the_newest_stored_session_and_never_rewrites_an_older_one(
     first = R.predict_rows(_cut(fr, 420), b)
     assert len(first) == 3 * len(R.HORIZONS) and {r[1] for r in first} == {str(fr["AAA"].index[419].date())}
     assert R.write_rows(c, first) == 6 and R.write_rows(c, first) == 0
-    b2 = R.train_bundle(_cut(fr, 410))                       # a retrained bundle must not change a stored day
+    b2 = R.train_bundle(_cut(fr, 410))
     assert R.write_rows(c, R.predict_rows(_cut(fr, 420), b2)) == 0
     assert R.write_rows(c, R.predict_rows(fr, b)) == 6
     stored = [tuple(r) for r in c.execute("SELECT * FROM range_forecast WHERE base_date = ? ORDER BY symbol, h", (first[0][1],))]
@@ -126,13 +125,13 @@ def test_predict_uses_the_newest_stored_session_and_never_rewrites_an_older_one(
 
 
 def test_ticker_with_a_gap_or_a_jump_in_the_har_window_gets_no_row_others_do():
-    fr = _many(10)                                           # 10 symbols: one may drop out and *_mkt stays valid (9 needed)
+    fr = _many(10)
     b = R.train_bundle(_cut(fr, 400))
     gap = {s: f.copy() for s, f in fr.items()}
     gap["S01"].iloc[410, :4] = np.nan
     assert {r[0] for r in R.predict_rows(gap, b)} == set(fr) - {"S01"}
     jump = {s: f.copy() for s, f in fr.items()}
-    jump["S02"].iloc[412:, :4] *= 1.10                       # a re-based series: one session moves 10%
+    jump["S02"].iloc[412:, :4] *= 1.10
     assert {r[0] for r in R.predict_rows(jump, b)} == set(fr) - {"S02"}
 
 
@@ -171,8 +170,7 @@ def test_jump_is_seam_only_inside_the_label_window():
         assert list(seam) == list(range(100 - h, 100))
 
 
-# --- bundle universe, market-share rule, emission mask, safe CLI (plan R13 Task 5) -----------------------------------
-GOLDEN_V1 = [      # produced by the code before this change: predict_rows(_cut(_frames(n=421), 420), train_bundle(_cut(.., 400)))
+GOLDEN_V1 = [
     ("AAA", 2, 17.063759677132722, -0.01796475852114649, 0.016359065585348664, 0.01175209102517607, "normal"),
     ("AAA", 5, 17.063759677132722, -0.03353467445242281, 0.02223795201128138, 0.022979440905177267, "normal"),
     ("BBB", 2, 10.74091982292922, -0.035717747316338914, 0.03309215060174086, 0.02357877737043923, "normal"),
@@ -227,7 +225,7 @@ def test_min_contributors():
 def test_sessions_below_the_market_share_are_unusable_for_fitting():
     fr = _many(10, 200)
     for s in ("S00", "S01"):
-        fr[s].iloc[100, :4] = np.nan                     # 8 of 10 < 9 while their HAR windows are broken
+        fr[s].iloc[100, :4] = np.nan
     d = R.frame(fr, 2)
     day = fr["S05"].index[110]
     assert R.contributors(fr).loc[day] == 8
@@ -263,11 +261,11 @@ def test_seam_blocks_emission_for_23_sessions():
 
 def test_mask_equals_what_predict_emits_at_every_session():
     fr = _many(10, 300)
-    fr["S00"].iloc[200:, :4] *= 1.10                     # a jump
-    fr["S01"].iloc[230, :4] = np.nan                     # one symbol misses a session
+    fr["S00"].iloc[200:, :4] *= 1.10
+    fr["S01"].iloc[230, :4] = np.nan
     for s in [f"S{i:02d}" for i in range(2, 10)]:
         if s < "S08":
-            fr[s].iloc[260, :4] = np.nan                 # most symbols miss a session
+            fr[s].iloc[260, :4] = np.nan
     b = R.train_bundle(_cut(fr, 190))
     mask = R.emission_mask(fr)
     idx = fr["S00"].index
@@ -305,7 +303,7 @@ def test_v1_bundle_uses_the_strict_panel_and_a_symbols_bundle_the_ragged_one(tmp
 
 
 def test_all_symbols_missing_newest_session_keeps_old_base_and_warns(tmp_path, monkeypatch, capsys):
-    fr = _frames(n=420)                                  # the data ends in 2025: older than the last closed session
+    fr = _frames(n=420)
     _patch_predict(monkeypatch, fr, R.train_bundle(_cut(fr, 400)))
     R.main(["predict", "--bundle", "x", "--db", str(tmp_path / "p.db")])
     out = capsys.readouterr().out
@@ -346,15 +344,15 @@ def test_train_31_requires_a_new_out_path(tmp_path, monkeypatch):
 
 
 def test_sigma_percentile_matches_risk_level_cuts():
-    hist = list(range(1, 101)) + [50.5]            # 50 of the 100 previous values are below 50.5
+    hist = list(range(1, 101)) + [50.5]
     assert R.sigma_percentile(hist) == 50.0
     assert R.risk_level(hist) == "normal"
-    assert R.sigma_percentile([1.0] * 10) is None   # under RISK_MIN - 1 past values
+    assert R.sigma_percentile([1.0] * 10) is None
     assert R.risk_level([1.0] * 10) == "normal"
 
 
 def test_predict_rows_carry_sigma_pct():
-    fr = _frames(n=421)                             # same helpers as test_predict_uses_the_newest_stored_session...
+    fr = _frames(n=421)
     rows = R.predict_rows(fr, R.train_bundle(_cut(fr, 400)))
     assert rows and all(len(r) == 11 for r in rows)
     assert all(r[10] is None or 0 <= r[10] <= 100 for r in rows)

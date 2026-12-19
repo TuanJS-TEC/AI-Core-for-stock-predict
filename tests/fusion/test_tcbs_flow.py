@@ -19,7 +19,7 @@ def test_sync_keys_by_session_and_survives_one_bad_symbol(tmp_path, monkeypatch)
 
     out = tcbs_flow.sync(["FPT", "BAD"], fetch=fetch, delay=0)
     assert out["date"].tolist() == [pd.Timestamp("2026-11-13")] and out["symbol"].tolist() == ["FPT"]
-    out = tcbs_flow.sync(["FPT"], fetch=lambda s: _frame("2026-11-13", 51.0), delay=0)   # restated session: one row
+    out = tcbs_flow.sync(["FPT"], fetch=lambda s: _frame("2026-11-13", 51.0), delay=0)
     assert len(out) == 1 and out["active_buy_percent"].iloc[0] == 51.0
     with pytest.raises(RuntimeError):
-        tcbs_flow.sync(["BAD"], fetch=fetch, delay=0)                                    # dead session must not pass silently
+        tcbs_flow.sync(["BAD"], fetch=fetch, delay=0)

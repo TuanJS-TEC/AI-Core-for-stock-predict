@@ -18,7 +18,7 @@ from ai_core.prices.data import load_ohlcv
 
 PRICES = ["open", "high", "low", "close"]
 COLUMNS = ["checked_at", "symbol", "session", "field", "stored", "tcbs", "note"]
-SESSION_ERRORS = {"OtpRequiredError", "LoginRequiredError", "AuthError", "CredentialError"}   # vnstock_oapi.errors
+SESSION_ERRORS = {"OtpRequiredError", "LoginRequiredError", "AuthError", "CredentialError"}
 
 
 def compare(stored: pd.DataFrame, fresh: pd.DataFrame, price_tol: float = C.SYNC_BASIS_TOL,
@@ -38,7 +38,7 @@ def compare(stored: pd.DataFrame, fresh: pd.DataFrame, price_tol: float = C.SYNC
 
 
 def fetch_tcbs(symbol: str, start: str, end: str) -> pd.DataFrame:
-    from vnstock import Market   # vnstock thế hệ 6, chỉ có trong ~/.venv_6x
+    from vnstock import Market
     df = Market(C.CROSSCHECK_SOURCE).equity(symbol).ohlcv(start=start, end=end, interval=C.SYNC_INTERVAL)
     t = pd.to_datetime(df["time"])
     t = t.dt.tz_convert(None) if t.dt.tz is not None else t

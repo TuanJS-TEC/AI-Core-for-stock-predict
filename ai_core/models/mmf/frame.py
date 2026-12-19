@@ -27,7 +27,7 @@ def build_frame(panel, h, nlp_version, text_fn=text.text_features, label="adapti
         df = df.drop(columns=LABEL_COLS).merge(xs[[*KEY, *LABEL_COLS]], on=KEY, how="left", validate="one_to_one")
     px = pd.concat({s: panel.on_calendar(s)[["open", "close"]] for s in sorted(panel.ohlcv)}, names=KEY).reset_index()
     df = df.merge(px, on=KEY, how="left", validate="one_to_one")
-    df.loc[df["flag_hl_equal"].astype(bool), "close_loc"] = 0.5      # limit up/down day, known at t
+    df.loc[df["flag_hl_equal"].astype(bool), "close_loc"] = 0.5
     df[GROUPS["fund"]] = fundamentals.add_fundamentals(df[[*KEY, "close"]])[GROUPS["fund"]]
     tx = text_fn(nlp_version, sorted(df["symbol"].unique()), panel.calendar)
     tx["symbol"] = tx["symbol"].astype(str)

@@ -54,6 +54,6 @@ def simulate(rows, m, h, seed=0, block=PC.BOOTSTRAP_BLOCK):
     day = pd.DataFrame({"s": net * pick, "n": pick.astype(int)}).groupby(d["as_of_session"].to_numpy()).sum().to_numpy()
     idx = block_bootstrap_dates(day, block, 2000, rng)
     with np.errstate(invalid="ignore", divide="ignore"):
-        boot = np.array([day[i, 0].sum() / day[i, 1].sum() for i in idx])    # a resample without trades is NaN
+        boot = np.array([day[i, 0].sum() / day[i, 1].sum() for i in idx])
     return {**out, "mean_net": float(net[pick].mean()), "rand_median": float(np.median([rng.choice(net, n, replace=False).mean() for _ in range(1000)])),
             "ci_lo": float(np.nanpercentile(boot, 2.5)), "ci_hi": float(np.nanpercentile(boot, 97.5))}

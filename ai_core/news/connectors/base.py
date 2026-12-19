@@ -12,8 +12,8 @@ class ParsedDoc:
     document_type: str
     title: str
     body_text: str
-    published_at: str | None        # UTC ISO
-    source_updated_at: str | None   # UTC ISO
+    published_at: str | None
+    source_updated_at: str | None
     raw: bytes
 
 

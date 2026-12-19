@@ -22,8 +22,7 @@ from ai_core.models.rangecast import rangecast as R
 from ai_core.prices.snapshot import MANIFEST, _check_files
 
 GROUP = "hose_fresh"
-# Locked by the preregistration's selection rule (HOSE on 2026-11-30, prices before 2024, no step above 7.2% and no
-# missing session from 2024-09-01); never edited after signing.
+
 FRESH = tuple("""
 ANV BAF BMP BSI BWE CII CMG CTD CTR CTS DBC DCM DGW DIG DPM DXG EIB EVF
 FRT FTS GEX GMD HAG HCM HDG HHV HSG HT1 KBC KDC LPB MSB NAB NKG NLG NT2
@@ -43,7 +42,7 @@ def code_hashes():
 def _grade_group(by_h):
     """R14's grading and order, with K1 read on COVERAGE."""
     g = r14._grade_group(by_h)
-    if not g["gates"]:                                  # rows or keys cannot be reconciled
+    if not g["gates"]:                                  
         return g
     cover = [m["coverage"] for m in by_h.values()]
     gates = {**g["gates"], "K1": all(COVERAGE[0] <= v <= COVERAGE[1] for v in cover) if np.isfinite(cover).all() else None}

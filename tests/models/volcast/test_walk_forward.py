@@ -17,11 +17,11 @@ def test_fold_windows_are_purged_and_disjoint():
     res, pick, n_tr, n_va, n_te = forecast_fold(ds, h, "2022-01-01", "2024-01-01", "2024-07-01", "2025-01-01")
     i_val = list(dates).index(pd.Timestamp("2024-01-01"))
     i_test = list(dates).index(pd.Timestamp("2024-07-01"))
-    assert n_tr == 2 * (i_val - h)              # last h sessions before validation dropped
-    assert n_va == 2 * (i_test - h - i_val)     # last h sessions before test dropped from validation too
+    assert n_tr == 2 * (i_val - h)
+    assert n_va == 2 * (i_test - h - i_val)
     assert n_te == 2 * (len(dates) - i_test)
     assert pick in res and pick in ("price", "text/none", "text/counts", "text/all")
-    assert set(res) == {"price", "text/none", "text/counts", "text/all"}   # rank mode is part of the val search
+    assert set(res) == {"price", "text/none", "text/counts", "text/all"}
 
 
 def test_split_order_ignores_rows_outside_the_fold():
@@ -43,6 +43,6 @@ def test_split_purge_overrides_h():
         d[col] = rng.normal(size=len(d))
     tr, va, *_ = _split(d, 2, "2022-01-01", "2022-09-01", "2023-01-01", "2023-06-01", purge=3)
     gap = list(dates).index(va.date.min()) - list(dates).index(tr.date.max())
-    assert gap - 1 == 3   # sessions dropped between last train day and first val day == purge
+    assert gap - 1 == 3
     tr0, *_ = _split(d, 2, "2022-01-01", "2022-09-01", "2023-01-01", "2023-06-01")
-    assert list(dates).index(va.date.min()) - list(dates).index(tr0.date.max()) - 1 == 2   # default still h
+    assert list(dates).index(va.date.min()) - list(dates).index(tr0.date.max()) - 1 == 2

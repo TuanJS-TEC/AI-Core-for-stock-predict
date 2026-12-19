@@ -5,7 +5,7 @@ import pandas as pd
 from ai_core.prices import price_features as F
 
 N = 250
-T = 150  # hàng "hiện tại" cho các test nhân quả
+T = 150
 
 
 def make_frames(n=N, syms=("AAA", "BBB", "CCC"), seed=7):
@@ -78,7 +78,6 @@ def test_missing_session_row_is_nan_not_filled():
     assert out["ret_1"].iloc[g + 2 :].notna().all()
     assert out["std_20"].iloc[g : g + 21].isna().all()
     assert out["std_20"].iloc[g + 21 :].notna().all()
-    # ret_60 chỉ dùng hai đầu mút (t và t-60): NaN đúng tại g và g+60; cửa sổ trượt 60 thì NaN tới g+59
     assert out["ret_60"].iloc[[g, g + 60]].isna().all()
     assert out["ret_60"].iloc[g + 1 : g + 60].notna().all()
     assert out["ret_60"].iloc[g + 61 :].notna().all()

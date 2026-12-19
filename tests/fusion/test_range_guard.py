@@ -24,8 +24,8 @@ def served(days, h, symbols=("AAA", "BBB"), lo=-0.05, hi=0.05):
 def test_a_row_is_a_hit_when_the_realized_return_is_inside_its_band_bounds_included():
     days = sessions(5)
     closes = {"AAA": pd.Series([100, 101, 125, 90, 90.0], index=days)}
-    rows = [{"data_date": days[0].date(), "symbol": "AAA", "horizon": "t2", "low_pct": -0.05, "high_pct": 0.25},   # +25%: on the bound
-            {"data_date": days[1].date(), "symbol": "AAA", "horizon": "t2", "low_pct": -0.05, "high_pct": 0.05}]   # 90/101-1 = -10.9%
+    rows = [{"data_date": days[0].date(), "symbol": "AAA", "horizon": "t2", "low_pct": -0.05, "high_pct": 0.25},
+            {"data_date": days[1].date(), "symbol": "AAA", "horizon": "t2", "low_pct": -0.05, "high_pct": 0.05}]
     got = G.coverage(rows, closes)
     assert got[2] == {"sessions": 2, "rows": 2, "coverage": 0.5, "first": str(days[0].date()), "last": str(days[1].date())}
     assert got[5]["sessions"] == 0 and got[5]["coverage"] is None
@@ -34,13 +34,13 @@ def test_a_row_is_a_hit_when_the_realized_return_is_inside_its_band_bounds_inclu
 def test_rows_without_a_label_yet_are_left_out():
     days = sessions(10)
     got = G.coverage(served(days, 2), flat(days))
-    assert got[2]["sessions"] == 8                       # the last two bases have no close two sessions later
+    assert got[2]["sessions"] == 8
 
 
 def test_only_the_last_twenty_labelled_sessions_count():
     days = sessions(40)
     closes = flat(days)
-    rows = served(days[:15], 2, lo=-0.05, hi=-0.01) + served(days[15:38], 2)   # 15 old misses, then 23 hits
+    rows = served(days[:15], 2, lo=-0.05, hi=-0.01) + served(days[15:38], 2)
     got = G.coverage(rows, closes)
     assert got[2]["sessions"] == 20 and got[2]["coverage"] == 1.0 and got[2]["first"] == str(days[18].date())
 
@@ -50,7 +50,7 @@ def test_a_symbol_without_prices_on_the_target_session_gives_no_label():
     closes = flat(days)
     closes["BBB"] = closes["BBB"].drop(days[4])
     got = G.coverage(served(days[:3], 2), closes)
-    assert got[2]["rows"] == 5                           # BBB based on days[2] would need days[4]
+    assert got[2]["rows"] == 5
 
 
 @pytest.mark.parametrize("sessions_,cov,breach", [(4, 0.10, False), (5, 0.6999, True), (5, 0.70, False), (20, 0.90, False),
@@ -81,7 +81,7 @@ def test_a_breach_while_production_is_requested_latches_experimental(tmp_path):
     assert G.decide("production", BAD, latch, now="2026-12-01T09:00:00+07:00") == ("experimental", [5])
     saved = json.loads(latch.read_text())
     assert saved["breach"] == [5] and saved["tripped_at"] == "2026-12-01T09:00:00+07:00" and saved["coverage"]["5"]["coverage"] == 0.60
-    assert G.decide("production", GOOD, latch) == ("experimental", [])        # stays down once tripped, alert sent once
+    assert G.decide("production", GOOD, latch) == ("experimental", [])
 
 
 def test_a_breach_while_experimental_changes_nothing(tmp_path):
@@ -113,11 +113,10 @@ def test_requested_state_defaults_to_experimental(value, monkeypatch):
 
 def test_an_unknown_requested_state_is_refused(monkeypatch):
     monkeypatch.setenv("RANGECAST_STATE", "prod")
-    with pytest.raises(ValueError):                      # not SystemExit: the push catches it and stays experimental
+    with pytest.raises(ValueError):
         G.requested_state()
 
 
-# --- Postgres: the alert lands for every active admin, once per trip, with the outbox row of a verified channel.
 DDL = """
 CREATE TABLE users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), role text NOT NULL, is_active boolean NOT NULL DEFAULT true);
 CREATE TABLE user_alerts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL REFERENCES users(id),

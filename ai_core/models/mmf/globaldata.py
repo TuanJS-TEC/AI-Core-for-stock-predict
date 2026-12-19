@@ -26,7 +26,6 @@ def parse_chart(payload, now=None):
     r = payload["chart"]["result"][0]
     ts = np.asarray(r["timestamp"], dtype="int64")
     close = pd.to_numeric(pd.Series(r["indicators"]["quote"][0]["close"]), errors="coerce")
-    # ponytail: without currentTradingPeriod in meta the last bar is kept as is
     period = r["meta"].get("currentTradingPeriod", {}).get("regular")
     if now is not None and period and now < period["end"]:
         keep = ts < period["start"]

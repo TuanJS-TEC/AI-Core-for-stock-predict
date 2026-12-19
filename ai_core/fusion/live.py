@@ -28,14 +28,14 @@ from . import config as C
 from . import direction as D
 from .news_snapshot import NLP_MODEL, snapshot
 from .prices import load_prices
-from ai_core.news import storage                               # noqa: E402
-from ai_core.models.volcast import volcast                      # noqa: E402
-from ai_core.news.pipeline import load_results                 # noqa: E402
-from ai_core.prices import sessions as P                                # noqa: E402
+from ai_core.news import storage
+from ai_core.models.volcast import volcast
+from ai_core.news.pipeline import load_results
+from ai_core.prices import sessions as P
 
 VERSION = C.DECISION_VERSION
 SEAM_SESSIONS = 21
-VN = "Asia/Ho_Chi_Minh"                                      # SESSION_DATA_READY (15:00) is Vietnam wall-clock time
+VN = "Asia/Ho_Chi_Minh"
 
 
 def holidays(hist: pd.DataFrame) -> np.ndarray:
@@ -77,7 +77,7 @@ def trend(ps, up, down) -> str:
     return "LONG" if up >= down else "AVOID"
 
 
-SENT_BAND = 0.1   # |sentiment_mean_24h| below this reads as neutral
+SENT_BAND = 0.1
 WORDS = {"LONG": "tăng", "AVOID": "giảm", "NO_TRADE": "đi ngang"}
 
 
@@ -110,7 +110,7 @@ def rows(hist, results, vol, now, symbols=C.UNIVERSE, dirp=None) -> list[tuple]:
         base = str(base.date())
         for h in C.HORIZONS:
             (ps, call), (up, down) = ((None, None),) * 2 if status else \
-                (vol.get((s, base, h), (None, None)), dirp.get((s, base, h), (None, None)))   # DATA_INVALID shows no signal
+                (vol.get((s, base, h), (None, None)), dirp.get((s, base, h), (None, None)))
             decision = "DATA_INVALID" if status else trend(ps, up, down)
             out.append((s, base, h, decision, up, down, None if up is None else up - down, ps, call, int(f["has_news"]),
                         f["sentiment_mean_24h"], json.dumps(flags), status or explain(decision, ps, call, up, down, f, flags),

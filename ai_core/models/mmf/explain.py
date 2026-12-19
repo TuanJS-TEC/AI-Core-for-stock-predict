@@ -24,9 +24,9 @@ from ai_core.prices.splits import folds_from_config
 BRANCHES = ("price", "fund", "text")
 ATTENTION = "fusion_attention"
 SHAP_SEED = 59
-N_PERM = 5            # permutations averaged per group
+N_PERM = 5
 MAX_BG = 200; MAX_SHAP = 500; SHAP_DRAWS = 200
-PROB_TOL = 1e-3       # reloaded weights vs the saved seed parquet
+PROB_TOL = 1e-3
 VN_CLASS = {"down": "Giảm", "flat": "Đi ngang", "up": "Tăng"}
 COLORS = {"down": "#2a78d6", "flat": "#eb6834", "up": "#1baf7a"}
 MARKERS = {"down": "o", "flat": "s", "up": "^"}
@@ -150,7 +150,7 @@ def _simulations(preds, b, arm, block=PC.BOOTSTRAP_BLOCK):
     cal = R.with_net_ret(d[d["block"] == "calib"], b.frame, b.h, b.fold.calib_end)
     ev = R.with_net_ret(d[d["block"] == "eval"], b.frame, b.h, b.fold.eval_end)
     m = R.pick_margin(cal["p_up"], cal["p_down"], cal["net_ret"])
-    mm = np.inf if m is None else m       # no margin on calib: no trade
+    mm = np.inf if m is None else m
     ev = ev.assign(m=mm)
     c = R.simulate(cal, mm, b.h, block=block)
     return {**R.simulate(ev, mm, b.h, block=block), **_label_shares(ev), "fold": b.fold.name, "m": m,
@@ -280,7 +280,6 @@ def write_report(run_dir, lock_path, build, out=C.REPORTS / "mmf_explain.md", fi
             evs.append(ev)
             print(f"h{h} {name} done", flush=True)
         ev = pd.concat(evs, ignore_index=True)
-        # ponytail: pooled rows shifted by their fold's margin, so one call to simulate serves folds with different m
         pool = ev.assign(p_up=ev["p_up"] - ev["m"])
         sims.append({**R.simulate(pool, 0.0, h), **_label_shares(ev), "fold": "gộp", "m": np.nan, "pham_vi": "theo luật"})
         sims.append({**R.simulate(ev, -1.0, h), "fold": "gộp", "m": np.nan, "pham_vi": "toàn mẫu"})

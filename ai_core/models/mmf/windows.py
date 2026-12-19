@@ -32,15 +32,15 @@ class Scalers:
 
 @dataclass
 class Samples:
-    x_price: np.ndarray      # (N, LP, Fp) float32
-    x_text: np.ndarray       # (N, LT, Ft)
-    x_fund: np.ndarray       # (N, Ff), the sample session only
-    ticker: np.ndarray       # (N,) int64 index into tickers
-    y: np.ndarray            # (N,) int64, -1 when unlabelled
+    x_price: np.ndarray
+    x_text: np.ndarray
+    x_fund: np.ndarray
+    ticker: np.ndarray
+    y: np.ndarray
     symbol: np.ndarray
     as_of: np.ndarray
     label_end: np.ndarray
-    row_index: np.ndarray = None    # frame index of each kept row
+    row_index: np.ndarray = None
 
     def __len__(self):
         return len(self.y)
@@ -60,20 +60,20 @@ def make_samples(scaled_frame, block_rows, tickers, lp=C.LP, lt=C.LT, price_cols
         if rows.empty:
             continue
         mine = f[f["symbol"].astype(str) == sym].set_index("as_of_session")
-        mine = mine[~mine.index.duplicated()].reindex(cal)             # sessions on the calendar, NaN where absent
+        mine = mine[~mine.index.duplicated()].reindex(cal)
         pos = cal.get_indexer(rows["as_of_session"])
-        keep = pos >= max(lp, lt) - 1                                  # windows must fit inside the calendar
+        keep = pos >= max(lp, lt) - 1
         rows, pos = rows[keep], pos[keep]
         xp = mine[price_cols].to_numpy(np.float32)[pos[:, None] + np.arange(1 - lp, 1)]
         xt = mine[GROUPS["text"]].to_numpy(np.float32)[pos[:, None] + np.arange(1 - lt, 1)]
-        xf = mine[fund_cols].to_numpy(np.float32)[pos]            # scaled frame only; block_rows just selects
+        xf = mine[fund_cols].to_numpy(np.float32)[pos]
         ok = (np.isfinite(xp).all((1, 2)) & np.isfinite(xt).all((1, 2)) & np.isfinite(xf).all(1))
         for k, v in zip(parts, (xp, xt, xf, np.full(len(rows), t), rows.index.to_numpy())):
             parts[k].append(v[ok])
     cat = lambda k, shape: np.concatenate(parts[k]) if parts[k] else np.empty(shape)
     xp, xt = cat("xp", (0, lp, len(price_cols))), cat("xt", (0, lt, len(GROUPS["text"])))
     xf, tk, idx = cat("xf", (0, len(fund_cols))), cat("ticker", (0,)).astype(np.int64), cat("idx", (0,))
-    order = np.argsort(pd.Index(block_rows.index).get_indexer(idx), kind="stable")   # keep block_rows order
+    order = np.argsort(pd.Index(block_rows.index).get_indexer(idx), kind="stable")
     xp, xt, xf, tk, idx = xp[order], xt[order], xf[order], tk[order], idx[order]
     kept = f.loc[idx]
     return Samples(xp.astype(np.float32), xt.astype(np.float32), xf.astype(np.float32), tk,

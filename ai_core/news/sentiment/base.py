@@ -1,6 +1,6 @@
 import math
 
-LABELS = ["positive", "neutral", "negative"]   # fixed order everywhere (training, inference, export)
+LABELS = ["positive", "neutral", "negative"]
 
 
 def entropy(p) -> float:

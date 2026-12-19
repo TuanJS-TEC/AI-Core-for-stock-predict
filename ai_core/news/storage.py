@@ -24,9 +24,7 @@ def connect(path=DB_PATH) -> sqlite3.Connection:
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON")
     if not c.execute("SELECT 1 FROM sqlite_master WHERE name='document'").fetchone():
-        c.executescript(SCHEMA.read_text())  # ponytail: no migration tool yet; add one before schema v2
-    # ponytail: tables added after the first schema are created idempotently here so existing DBs pick them up.
-    # The DDL is duplicated in schema.sql for fresh DBs; collapse both into a migration tool at the third table.
+        c.executescript(SCHEMA.read_text())
     c.execute("""CREATE TABLE IF NOT EXISTS market_quote (
                  symbol TEXT NOT NULL, fetched_at TEXT NOT NULL, trading_date TEXT NOT NULL, session TEXT,
                  ref_price REAL, matched_price REAL, price_change REAL, price_change_pct REAL,
@@ -55,7 +53,7 @@ def connect(path=DB_PATH) -> sqlite3.Connection:
                  model_version TEXT NOT NULL, created_at TEXT NOT NULL, sigma_pct REAL,
                  PRIMARY KEY (symbol, base_date, h, model_version))""")
     if "sigma_pct" not in [r[1] for r in c.execute("PRAGMA table_info(range_forecast)")]:
-        c.execute("ALTER TABLE range_forecast ADD COLUMN sigma_pct REAL")   # databases made before sigma_pct
+        c.execute("ALTER TABLE range_forecast ADD COLUMN sigma_pct REAL")
     return c
 
 

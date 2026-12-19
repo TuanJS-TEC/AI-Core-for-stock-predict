@@ -57,7 +57,7 @@ def test_guests_do_not_count_towards_the_market_share():
     hosts, bundle, guests = _setup()
     broken = {**hosts, **guests}
     broken["AAA"] = broken["AAA"].copy()
-    broken["AAA"].iloc[-1] = np.nan          # 2 of 3 hosts left, below the 90% share however many guests have data
+    broken["AAA"].iloc[-1] = np.nan
     assert R.predict_rows(broken, bundle) == []
 
 
@@ -65,7 +65,7 @@ def test_hnx_limit_and_seam_are_ten_percent():
     assert R.limit_of("IDC") == 0.10 and R.limit_of("DGC") == R.LIMIT
     hosts, bundle, guests = _setup()
     for s in guests:
-        guests[s] = _jump(guests[s], 0.095)  # a legal HNX session, above the HOSE sync band
+        guests[s] = _jump(guests[s], 0.095)
     rows = _rows({**hosts, **guests}, bundle)
     assert ("IDC", 2) in rows
     assert ("DGC", 2) not in rows
@@ -80,7 +80,7 @@ def test_hnx_band_may_pass_the_hose_limit():
 def test_attach_guests_keeps_the_host_calendar_and_skips_a_missing_file(tmp_path, capsys):
     hosts, _, guests = _setup()
     g = guests["DGC"].rename_axis("time").reset_index()
-    extra = g.iloc[[-1]].assign(time=g["time"].iloc[-1] + pd.Timedelta(days=5))   # a date no host has
+    extra = g.iloc[[-1]].assign(time=g["time"].iloc[-1] + pd.Timedelta(days=5))
     pd.concat([g, extra]).to_parquet(tmp_path / "DGC_stock.parquet", index=False)
     out = R.attach_guests(hosts, ["DGC", "IDC"], stock_dir=tmp_path)
     assert list(out) == [*HOSTS, "DGC"]
@@ -101,9 +101,9 @@ def test_predict_command_serves_the_configured_guests_of_a_v2_bundle(tmp_path, m
 
 
 @pytest.mark.parametrize("break_guest", [
-    lambda f: f.mask(f.index.to_series().eq(f.index[-1]), axis=0),            # newest session missing
-    lambda f: _jump(f, 0.30),                                                 # a large jump
-    lambda f: _frames(("X",), seed=999, scale=0.08)["X"]],                    # every price replaced
+    lambda f: f.mask(f.index.to_series().eq(f.index[-1]), axis=0),
+    lambda f: _jump(f, 0.30),
+    lambda f: _frames(("X",), seed=999, scale=0.08)["X"]],
     ids=["missing_newest", "large_jump", "replaced"])
 def test_k0_no_state_of_a_guest_changes_a_host_row(break_guest):
     hosts, bundle, guests = _setup()
@@ -128,7 +128,6 @@ def test_a_guest_with_newer_prices_does_not_move_the_base_date(tmp_path, monkeyp
     assert bases == {str(hosts["AAA"].index[-1].date())}
 
 
-# --- regression, R14 erratum: labels and emission must read the same step band of the symbol ---------------------------
 def _step(f, k, pct):
     """The return into session k is exactly pct; every later return stays what it was."""
     f = f.copy()
@@ -143,6 +142,6 @@ def test_labels_and_emission_flag_the_same_steps(symbol, pct, flagged):
     day = f[symbol].index
     for h in (2, 5):
         status = R.targets(f, h).loc[symbol]["status"]
-        assert status.loc[day[199]] == ("seam" if flagged else "ok")          # its label window holds the step
+        assert status.loc[day[199]] == ("seam" if flagged else "ok")
     assert R.emission_mask(f).loc[(symbol, day[200]), "reason"] == ("seam" if flagged else "")
     assert R.ret_band_of(symbol) == (0.102 if symbol == "IDC" else PC.SYNC_RET_BAND)

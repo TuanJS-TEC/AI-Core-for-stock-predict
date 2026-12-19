@@ -15,10 +15,9 @@ from ai_core.prices.data import build_panel
 from ai_core.prices.splits import folds_from_config
 
 ARMS = ("dl_fund", "no_text", "fusion_concat", "fusion_attention")
-Q_BASE = ("logit_all", "gbm_all")                       # the baselines that read the fund group
-OLD = "@nam"                                            # suffix of the locked run's arms (annual statements)
-REF = ("prior_fixed", "logit_price", "dl_price")        # arms without a fund branch: taken from the locked run
-# (name, a, b): paired log-loss a - b, negative favours a. The first three carry the registered verdicts.
+Q_BASE = ("logit_all", "gbm_all")
+OLD = "@nam"
+REF = ("prior_fixed", "logit_price", "dl_price")
 COMPARE = (("R12a quý so với năm", "fusion_concat", "fusion_concat" + OLD),
            ("R12b fusion quý so với nhánh giá", "fusion_concat", "dl_price" + OLD),
            ("R12c nhánh tài chính quý so với tần suất", "dl_fund", "prior_fixed" + OLD),

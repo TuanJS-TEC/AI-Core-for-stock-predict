@@ -14,9 +14,9 @@ def synthetic_results():
     return [
         mk(1, "AAA", 0, 0.7, 0.1),
         mk(2, "AAA", 5, 0.1, 0.8, source="source_b"),
-        mk(3, "AAA", 6, 0.1, 0.8, source="source_b", is_representative=False),  # repost
+        mk(3, "AAA", 6, 0.1, 0.8, source="source_b", is_representative=False),
         mk(4, "AAA", 30, 0.4, 0.4, uncertain=True),
-        mk(7, "AAA", 7, 0.6, 0.2, difficult=True),      # weak evidence: still counted in sentiment_mean
-        mk(5, "AAA", 50, 0.9, 0.0),                                             # future vs. test cutoff
+        mk(7, "AAA", 7, 0.6, 0.2, difficult=True),
+        mk(5, "AAA", 50, 0.9, 0.0),
         mk(6, "BBB", 1, 0.2, 0.2, relation="sector"),
     ]

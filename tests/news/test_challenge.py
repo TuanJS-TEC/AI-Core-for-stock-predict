@@ -51,7 +51,6 @@ def test_export_csv_accepts_challenge_stream():
 
 def test_challenge_report_f1_neg_and_ci():
     c = storage.connect(":memory:")
-    # 6 labeled negatives: model gets 4 right; 2 neutrals: model calls one of them negative
     spec = [("n1", "negative", (0, 0, 1)), ("n2", "negative", (0, 0, 1)), ("n3", "negative", (0, 0, 1)),
             ("n4", "negative", (0, 0, 1)), ("n5", "negative", (0, 1, 0)), ("n6", "negative", (0, 1, 0)),
             ("u1", "neutral", (0, 1, 0)), ("u2", "neutral", (0, 0, 1))]
@@ -62,7 +61,7 @@ def test_challenge_report_f1_neg_and_ci():
                   (f"{v}:VHM", v, "VHM", "x", "[0]", "challenge", lab, "labeled"))
     r = challenge_report(c, MV)
     assert (r["n"], r["n_neg"]) == (8, 6)
-    assert r["f1_neg"] == pytest.approx(2 * 4 / (2 * 4 + 1 + 2))   # tp=4 fp=1 fn=2
+    assert r["f1_neg"] == pytest.approx(2 * 4 / (2 * 4 + 1 + 2))
     assert 0 <= r["ci_lo"] <= r["f1_neg"] <= r["ci_hi"] <= 1
     assert r == challenge_report(c, MV)
 

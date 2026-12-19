@@ -13,8 +13,8 @@ import pandas as pd
 from .finhay import OUT
 from .stocksense import connect
 
-FLOW_DAYS = 45      # enough for 20-session sums plus revisions; the web keeps what it has
-RATE_DAYS = 400     # the web's liquidity light compares against ~250 sessions
+FLOW_DAYS = 45
+RATE_DAYS = 400
 RATE_COLUMNS = {"lai_suat_lien_nh_on": "on_rate", "lai_suat_lien_nh_1w": "w1_rate", "lai_suat_lien_nh_1m": "m1_rate",
                 "doanh_so_lien_nh_on": "on_volume"}
 

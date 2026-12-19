@@ -47,9 +47,9 @@ def test_window_with_missing_session_is_dropped(frame):
     s = W.make_samples(W.Scalers.fit(f[f.usable]).apply(f), rows, PC.TICKERS)
     fpt = pd.to_datetime(s.as_of[s.symbol == "FPT"])
     cal = sorted(f.as_of_session.unique())
-    blocked = set(cal[cal.index(hole):cal.index(hole) + C.LP])     # every window holding the missing session
+    blocked = set(cal[cal.index(hole):cal.index(hole) + C.LP])
     assert not blocked & set(fpt)
-    assert (fpt < hole).any()                                      # windows before the hole survive
+    assert (fpt < hole).any()
     assert np.isfinite(s.x_price).all()
     vcb = pd.to_datetime(s.as_of[s.symbol == "VCB"])
     assert hole in set(vcb)
@@ -67,7 +67,7 @@ def test_real_retention_at_least_99_percent(frame):
     u = frame[frame.usable]
     s = W.make_samples(frame, u, PC.TICKERS)
     assert len(s) >= 0.99 * len(u)
-    assert (s.row_index == u.index[np.isin(u.index, s.row_index)]).all()   # block order kept
+    assert (s.row_index == u.index[np.isin(u.index, s.row_index)]).all()
 
 def test_block_rows_only_selects_x_fund_comes_from_scaled_frame(frame):
     u = frame[frame.usable & frame.as_of_session.between("2024-03-01", "2024-04-30")]
@@ -107,4 +107,4 @@ def test_mag_label_swaps_label_columns_only(panel, frame):
     u = mag[mag.usable]
     assert set(u["label"].unique()) == {0, 1} and (u.status == "ok").all()
     per_day = u.groupby("as_of_session")["label"].agg(["sum", "count"])
-    assert (per_day.loc[per_day["count"] == 15, "sum"] == 7).mean() > 0.99      # 7 of 15 strong unless tied
+    assert (per_day.loc[per_day["count"] == 15, "sum"] == 7).mean() > 0.99

@@ -7,9 +7,9 @@ from ai_core.models.volcast.fundamentals import annual_wide
 
 FUND_FEATS = ["ep", "eps_yoy", "roe", "roa", "de", "gross_margin", "rev_yoy", "current_ratio", "has_bctc", "is_bank"]
 RATIOS = ["ep", "eps_yoy", "roe", "roa", "de", "gross_margin", "rev_yoy", "current_ratio"]
-RATIO_CLIP = 5.0; DE_CLIP = 20.0; GROWTH_CLIP = 2.0; MAX_AGE = pd.Timedelta(days=400)   # a missed filing must not carry the year before
+RATIO_CLIP = 5.0; DE_CLIP = 20.0; GROWTH_CLIP = 2.0; MAX_AGE = pd.Timedelta(days=400)
 ITEMS = {"eps": ["is_lai_co_ban_tren_co_phieu"],
-         "np": ["is_lai_lo_thuan_sau_thue", "is_loi_nhuan_sau_thue"],           # non-bank / bank
+         "np": ["is_lai_lo_thuan_sau_thue", "is_loi_nhuan_sau_thue"],
          "eq": ["bs_von_chu_so_huu_4d280b22", "bs_von_chu_so_huu_6cda78ae"],
          "ta": ["bs_tong_tai_san"],
          "debt": ["bs_no_phai_tra", "bs_tong_no_phai_tra"],
@@ -21,18 +21,16 @@ def annual_ratios(path=C.BCTC_FILE):
     """-> symbol, year, available_at, eps and the raw (unclipped) ratios, one row per fiscal year."""
     long = pd.read_parquet(path)
     for c in ("ticker", "statement", "item_code"):
-        long[c] = long[c].astype(str)           # string[python] == comparisons are all False on pandas 2.3.3
+        long[c] = long[c].astype(str)
     codes = {c for v in ITEMS.values() for c in v}
     long = long[long["item_code"].isin(codes)]
-    # pandas 2.3.3 + Python 3.14 mislabels the pivot index once the frame passes ~32k rows (54 symbols out of 693),
-    # so pivot ticker chunks. ponytail: workaround, drop the chunking when pandas is upgraded.
     tk = np.array_split(np.sort(long["ticker"].unique()), 20)
     w = pd.concat([annual_wide(long[long["ticker"].isin(t)]) for t in tk]).sort_values(["symbol", "year"])
     w = w.reset_index(drop=True)
     assert w["symbol"].nunique() == long["ticker"].nunique() and not w.duplicated(["symbol", "year"]).any()
-    g = {k: w.reindex(columns=v).bfill(axis=1).iloc[:, 0] for k, v in ITEMS.items()}   # first code present wins
+    g = {k: w.reindex(columns=v).bfill(axis=1).iloc[:, 0] for k, v in ITEMS.items()}
 
-    def yoy(x):                                  # vs the prior fiscal year over |prior|; a gap year is no base
+    def yoy(x):
         prev = x.groupby(w["symbol"]).shift().where(w.groupby("symbol")["year"].diff() == 1)
         return (x - prev) / prev.abs()
 
@@ -50,12 +48,12 @@ def add_fundamentals(rows):
     or de missing) => has_bctc 0 and every ratio 0; other missing ratios => 0. Ratios clipped to +-5 (de +-20), growth to +-2."""
     a = annual_ratios()
     d = rows.assign(_sym=rows["symbol"].astype(str), _i=range(len(rows)))
-    a = a.astype({"available_at": d["as_of_session"].dtype})   # merge_asof refuses mixed ns/us resolutions
+    a = a.astype({"available_at": d["as_of_session"].dtype})
     m = pd.merge_asof(d.sort_values("as_of_session"), a.rename(columns={"symbol": "_sym"}).sort_values("available_at"),
                       left_on="as_of_session", right_on="available_at", by="_sym", direction="backward",
                       tolerance=MAX_AGE).sort_values("_i")
     m["ep"] = (m["eps"] / (m["close"] * 1000)).replace([np.inf, -np.inf], np.nan)
-    de = m["de"].clip(-DE_CLIP, DE_CLIP)         # bank leverage is 9-12: a +-5 clip would flatten it to a constant
+    de = m["de"].clip(-DE_CLIP, DE_CLIP)
     ok = np.isfinite(m[["eps", "roe", "roa", "de"]]).all(axis=1)
     m[RATIOS] = m[RATIOS].clip(-RATIO_CLIP, RATIO_CLIP)
     g = ["eps_yoy", "rev_yoy"]

@@ -4,7 +4,6 @@ import pytest
 
 from ai_core.fusion import stocksense_financials as F
 
-# DDL copied from StockSenseVN db/migrations/044 and 045 (symbols and daily_prices reduced to what the push reads)
 DDL = """
 CREATE TABLE symbols (symbol varchar(12) PRIMARY KEY, is_enabled boolean NOT NULL DEFAULT true);
 CREATE TABLE annual_financials (symbol text NOT NULL REFERENCES symbols(symbol) ON DELETE CASCADE, fiscal_year integer NOT NULL,
@@ -41,7 +40,7 @@ def serve(path, statement=None, **snap):
 
 
 @pytest.mark.parametrize("keys", [("loinhuansauthuethunhapdoanhnghiep", "vonchusohuu_tong"), ("lnsauthue", "vonchusohuu_tong"),
-                                  ("loinhuansauthue", "vonchusohuu")])   # corporate, securities, bank
+                                  ("loinhuansauthue", "vonchusohuu")])
 def test_annual_rows_reads_each_template_and_leaves_ttm_out(keys):
     s = company(*keys)
     assert F.annual_rows(s["income-statement"], s["balance-sheet"]) == [(2023, None, 70), (2024, 20, 90), (2025, 30, 110)]
@@ -102,16 +101,16 @@ def base_price(pg, close, adj_close):
 def test_push_stores_the_latest_valuation(pg):
     base_price(pg, 30_000, 30_000)
     assert valuation(pg) == ("2026-12-11", 20000, 2000, 10.0, 1.5, "Q3 2026", False)
-    assert valuation(pg, eps=1_000, pe=20.0)[2:4] == (1000, 20.0)                 # replaced, one row per symbol
-    assert valuation(pg, eps=-500, pe=None)[2:4] == (-500, None)                  # a loss has no P/E
+    assert valuation(pg, eps=1_000, pe=20.0)[2:4] == (1000, 20.0)
+    assert valuation(pg, eps=-500, pe=None)[2:4] == (-500, None)
 
 
 @pytest.mark.parametrize("adj_close, shares, pending", [
-    (20_000, 1_000, True),      # 1.5 for 1 in the price (TCB 2026-10-29), not in the share count
-    (20_000, 1_500, False),     # both
-    (28_000, 1_000, False),     # a 7% cash dividend
-    (30_000, 1_450, False),     # new shares sold, no price adjustment (SSI)
-    (None, 1_000, True)])       # nothing to check against
+    (20_000, 1_000, True),
+    (20_000, 1_500, False),
+    (28_000, 1_000, False),
+    (30_000, 1_450, False),
+    (None, 1_000, True)])
 def test_shares_pending_when_the_price_moved_for_shares_the_count_lacks(pg, adj_close, shares, pending):
     base_price(pg, 30_000, adj_close)
     assert valuation(pg, shares=shares)[-1] is pending
@@ -121,5 +120,5 @@ def test_a_snapshot_whose_ratios_disagree_is_refused_and_the_stored_row_kept(pg)
     base_price(pg, 30_000, 30_000)
     valuation(pg)
     sent, failed = F.push(pg, lambda path, statement=None: serve(path, statement, pe=25.0), pause=0)
-    assert failed == ["FPT", "VCB"] and sent == 6                                 # the statements still went in
+    assert failed == ["FPT", "VCB"] and sent == 6
     assert pg.execute("SELECT pe::float8 FROM symbol_valuations WHERE symbol = 'VCB'").fetchone() == (10.0,)

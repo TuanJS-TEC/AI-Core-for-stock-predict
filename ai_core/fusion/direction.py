@@ -16,9 +16,9 @@ from ai_core import paths
 from . import config as C
 from . import splits
 from .prices import load_prices
-from ai_core.models.volcast import fundamentals, volcast  # noqa: E402
-from ai_core.prices import config as PC  # noqa: E402  (ai_core.prices: bootstrap block/n/level)
-from ai_core.prices.stats import block_bootstrap_dates  # noqa: E402
+from ai_core.models.volcast import fundamentals, volcast
+from ai_core.prices import config as PC
+from ai_core.prices.stats import block_bootstrap_dates
 
 EXRET = ["exret1", "exret5", "exret20"]
 FEATS = [f for f in volcast.FEATS if f not in fundamentals.BCTC] + EXRET
@@ -30,7 +30,7 @@ def add_labels(df: pd.DataFrame, h: int, cost: float = C.COST, kappa: float = C.
     g = df.groupby("symbol")
     df[f"r_trade{h}"] = np.log(g.close.shift(-(h + 1)) / g.open.shift(-1))
     df[f"r_ex{h}"] = df[f"r_trade{h}"] - df.groupby("date")[f"r_trade{h}"].transform("mean")
-    df[f"tau{h}"] = np.maximum(cost, kappa * df.vol20 * np.sqrt(h))   # np.maximum propagates NaN from the warm-up
+    df[f"tau{h}"] = np.maximum(cost, kappa * df.vol20 * np.sqrt(h))
     r, tau = df[f"r_ex{h}"], df[f"tau{h}"]
     df[f"y{h}"] = np.where(r > tau, 1.0, np.where(r < -tau, -1.0, 0.0))
     df.loc[r.isna() | tau.isna(), f"y{h}"] = np.nan
@@ -48,8 +48,8 @@ def build_frame(h: int, prices: pd.DataFrame | None = None) -> pd.DataFrame:
 
 
 CS = (0.01, 0.1, 1.0)
-MODELS = {"logit": lambda c: make_pipeline(StandardScaler(), LogisticRegression(C=c, max_iter=2000)),   # E3, multinomial
-          "gbm": lambda c: volcast.MODELS["gbm"]()}                                                     # E4
+MODELS = {"logit": lambda c: make_pipeline(StandardScaler(), LogisticRegression(C=c, max_iter=2000)),
+          "gbm": lambda c: volcast.MODELS["gbm"]()}
 GRID = [("logit", c) for c in CS] + [("gbm", None)]
 MS = np.round(np.arange(0.0, 0.51, 0.02), 2)
 MIN_N, N_RAND = 50, 1000
@@ -94,7 +94,7 @@ def boot_ci(daily, rng) -> tuple[float, float]:
     s, k = daily.s.to_numpy(), daily.k.to_numpy()
     stats = [s[i].sum() / k[i].sum() for i in block_bootstrap_dates(daily.index.to_numpy(), PC.BOOTSTRAP_BLOCK,
                                                                    PC.BOOTSTRAP_N, rng) if k[i].sum()]
-    if not stats:   # no resample holds a trade
+    if not stats:
         return float("nan"), float("nan")
     a = (1 - PC.CI_LEVEL) / 2
     return float(np.quantile(stats, a)), float(np.quantile(stats, 1 - a))

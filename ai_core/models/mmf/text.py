@@ -15,17 +15,16 @@ from ai_core.models.volcast.trial_forecast import CLOSE_UTC
 TEXT_FEATS = ["has_news", "news_count_24h", "news_count_72h", "unique_source_count", "hours_since_last_news",
               "difficult_ratio", "direct_news_ratio", "risk_flag_72h", "sentiment_mean", "sentiment_std",
               "sentiment_mean_24h", "sentiment_abs_max", "sentiment_shock_24h", "sentiment_decay"]
-COUNTS = ["news_count_24h", "news_count_72h", "unique_source_count", "risk_flag_72h"]   # log1p
+COUNTS = ["news_count_24h", "news_count_72h", "unique_source_count", "risk_flag_72h"]
 MAX_HOURS = 240.0
 
 
 def features_from_results(results, symbols, sessions, version):
     """-> symbol, as_of_session, *TEXT_FEATS. A missing value is 0 (hours since last news: 1.0), never NaN."""
-    # uncertain is ignored: abstention is off, and the flag must not drop a score the model did produce
     results = [dataclasses.replace(r, uncertain=False) for r in results]
     rows = []
     for s in symbols:
-        mine = [r for r in results if r.symbol == s]   # build_snapshot scans its input per cutoff
+        mine = [r for r in results if r.symbol == s]
         for d in sessions:
             cut = datetime.combine(d.date(), CLOSE_UTC, tzinfo=timezone.utc)
             f = build_snapshot(mine, s, cut, "backtest", version).features

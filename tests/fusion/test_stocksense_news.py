@@ -5,7 +5,6 @@ import pytest
 from ai_core.fusion.stocksense_news import MODEL, mark_tracked, push_news, tracked_symbols
 from ai_core.news import storage
 
-# DDL copied from StockSenseVN db/migrations/024_nlp_news.sql (+ a minimal symbols table).
 DDL = """
 CREATE TABLE symbols (symbol varchar(12) PRIMARY KEY, news_tracked boolean);   -- migration 027
 CREATE TABLE nlp_news (
@@ -37,8 +36,6 @@ def pg():
     if not url:
         pytest.skip("STOCKSENSE_TEST_DATABASE_URL not set")
     import psycopg
-    # autocommit like stocksense.connect: NOTIFY is only delivered on commit, and pg.transaction() inside an open
-    # transaction is just a savepoint. So no rollback cleanup: the schema is dropped instead.
     c = psycopg.connect(url, autocommit=True)
     c.execute("DROP SCHEMA IF EXISTS news_bridge_test CASCADE")
     c.execute("CREATE SCHEMA news_bridge_test")
@@ -115,7 +112,7 @@ def test_watermark_boundary_and_quiet_rerun(pg, sq):
     pg.execute("LISTEN nlp_news")
     assert push_news(sq, pg) == []
     assert list(pg.notifies(timeout=0.3)) == []
-    add(sq, "d9", "VNM", processed="2026-11-12T08:00:00Z")   # same second as the watermark
+    add(sq, "d9", "VNM", processed="2026-11-12T08:00:00Z")
     assert push_news(sq, pg) == ["VNM"]
 
 
@@ -134,7 +131,7 @@ def test_unknown_symbol_skipped(pg, sq):
 
 def test_new_symbol_gets_history(pg, sq):
     add(sq, "d1", "FPT", processed="2026-11-12T09:00:00Z")
-    add(sq, "d2", "NVL", processed="2026-11-10T08:00:00Z")    # older than the watermark
+    add(sq, "d2", "NVL", processed="2026-11-10T08:00:00Z")
     assert push_news(sq, pg) == ["FPT"]
     pg.execute("INSERT INTO symbols VALUES ('NVL')")
     assert push_news(sq, pg) == ["NVL"] and one(pg, "SELECT count(*) FROM nlp_news WHERE symbol = 'NVL'") == (1,)
@@ -144,7 +141,7 @@ def test_new_symbol_gets_history(pg, sq):
 def test_mark_tracked_tells_the_web_which_symbols_have_news_collected(pg):
     assert mark_tracked(pg, {"FPT", "ZZZ"}) == 2
     assert pg.execute("SELECT symbol, news_tracked FROM symbols ORDER BY 1").fetchall() == [("FPT", True), ("VNM", False)]
-    assert mark_tracked(pg, {"FPT"}) == 0                       # nothing changed, nothing rewritten
+    assert mark_tracked(pg, {"FPT"}) == 0
     assert mark_tracked(pg, {"FPT", "VNM"}) == 1
 
 

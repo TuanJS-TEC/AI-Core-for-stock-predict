@@ -19,8 +19,8 @@ from ai_core.prices.splits import Fold, folds_from_config
 HAR_FEATS = ["har_rv_d", "har_rv_w", "har_rv_m", "har_pk_d", "har_pk_w", "har_pk_m", "har_gap_w"]
 EV_FEATS = ["ev_exr_in_h", "ev_mtg_in_h", "ev_next", "ev_new5"]
 EPS = 1e-8; NEXT_CAP = 20; NEW_WINDOW = 5
-EXR_CODES = ("DIV", "ISS")           # event day = exright_date
-MTG_CODES = ("AGME", "EGME")         # event day = display_date1, the meeting day (audit 2026-11-12)
+EXR_CODES = ("DIV", "ISS")
+MTG_CODES = ("AGME", "EGME")
 KEY = ["symbol", "as_of_session"]
 
 
@@ -53,7 +53,7 @@ def event_features(events, calendar, symbols, h):
         for e in events[events["symbol"] == s].itertuples():
             if pd.isna(e.public_date):
                 continue
-            kp = calendar.searchsorted(e.public_date, side="right")       # first session strictly after the announcement
+            kp = calendar.searchsorted(e.public_date, side="right")
             new[kp:kp + NEW_WINDOW] += 1
             day = e.exright_date if e.event_code in EXR_CODES else e.display_date1 if e.event_code in MTG_CODES else pd.NaT
             if pd.isna(day):
@@ -69,10 +69,9 @@ def event_features(events, calendar, symbols, h):
     return pd.concat(parts, names=KEY)
 
 
-# --- the two arms ---------------------------------------------------------------------------------------------------
 ARMS = {"logit_har": HAR_FEATS, "logit_har_ev": HAR_FEATS + EV_FEATS}
 CLIP = 5.0
-MIN_FINITE = 0.95                    # share of train rows with every HAR feature finite
+MIN_FINITE = 0.95
 OUTS = ("calib", "eval")
 
 
@@ -169,7 +168,6 @@ def run(panel, events, horizons, folds, run_dir, placebo_seeds=(), build=None, r
                 print(f"h{h} {fold.name} {arm} alpha={alpha}", flush=True)
 
 
-# --- R9 scoring -----------------------------------------------------------------------------------------------------
 EXTRA = (("kèm: logit_har - prior_fixed", "logit_har", "prior_fixed"), ("kèm: logit_har_ev - prior_fixed", "logit_har_ev", "prior_fixed"),
          ("kèm: logit_har - dl_price", "logit_har", "dl_price"), ("kèm: logit_har_ev - dl_price", "logit_har_ev", "dl_price"),
          ("kèm: logit_har_ev - fusion_concat", "logit_har_ev", "fusion_concat"))

@@ -36,9 +36,9 @@ def test_short_price_net_reads_only_the_last_sessions_of_the_step_features():
     args = (torch.zeros(4, C.LT, len(GROUPS["text"])), torch.zeros(4, len(GROUPS["fund"])), torch.tensor([0, 1, 2, 0]))
     base = net(x, *args)
     assert base.shape == (4, 3)
-    early = x.clone(); early[:, :C.LP - v3.SHORT] += 1.0          # sessions before the short window
+    early = x.clone(); early[:, :C.LP - v3.SHORT] += 1.0
     assert torch.equal(net(early, *args), base)
-    late = x.clone(); late[:, -2, idx[0]] += 1.0                   # a step feature inside the window
+    late = x.clone(); late[:, -2, idx[0]] += 1.0
     assert not torch.equal(net(late, *args), base)
 
 

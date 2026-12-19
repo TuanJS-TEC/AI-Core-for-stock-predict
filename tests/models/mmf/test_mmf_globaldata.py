@@ -21,11 +21,9 @@ def _live(start, end):
 
 
 def test_parse_chart_drops_the_bar_of_a_session_still_open():
-    # second bar opened at 1762785000 and its session ends at +23400 s
     assert G.parse_chart(_live(1762785000, 1762808400), now=1762790000).close.tolist() == [10.0]
     assert G.parse_chart(_live(1762785000, 1762808400), now=1762808400).close.tolist() == [10.0, 11.0]
-    assert G.parse_chart(_live(1762871400, 1762894800), now=1762880000).close.tolist() == [10.0, 11.0]   # open session has no bar yet
-    # futures: the open session shows up as two bars (its start and the live quote), both dropped
+    assert G.parse_chart(_live(1762871400, 1762894800), now=1762880000).close.tolist() == [10.0, 11.0]
     assert G.parse_chart(_live(1762698600, 1762808400), now=1762790000).close.tolist() == []
 
 

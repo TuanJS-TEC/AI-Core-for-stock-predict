@@ -63,7 +63,7 @@ def test_manifest_records_policy_unknown_and_gaps(stock):
     assert set(m["tickers"]) == set(SYMS) and m["quality"]["AAA"] == {"unexplained_gaps": []}
     assert m["tickers"]["AAA"]["rows"] == 12 and set(m["libs"]) == {"vnstock", "pandas", "pyarrow"}
     assert isinstance(m["holidays_unverified"], int)
-    write_stock(stock, {"AAA": make_df(10.0, drop=4)})       # bỏ 2026-10-23, ngày thường không nghỉ
+    write_stock(stock, {"AAA": make_df(10.0, drop=4)})
     assert S.build_manifest(stock, "kbs", "x", False, holidays=NO_HOLIDAYS)["quality"]["AAA"] == \
         {"unexplained_gaps": ["2026-10-23"]}
 
@@ -112,7 +112,7 @@ def test_injected_raw_gets_no_dataset_id(stock):
 
 def test_manifest_not_matching_loaded_data_gives_none(stock):
     S.write_manifest(stock, manifest_of(stock))
-    write_stock(stock, {"AAA": make_df(10.0, drop=11), "BBB": make_df(20.0, drop=11)})   # parquet đổi, manifest cũ
+    write_stock(stock, {"AAA": make_df(10.0, drop=11), "BBB": make_df(20.0, drop=11)})
     with pytest.warns(UserWarning):
         assert build_panel(SYMS, stock_dir=stock).dataset_id is None
 
@@ -142,5 +142,5 @@ def test_sync_main_survives_manifest_failure_and_removes_stale_manifest(stock, m
     def boom(*a, **k):
         raise OSError("disk full")
     monkeypatch.setattr(sync, "write_manifest", boom)
-    assert sync.main(["--stock-dir", str(stock), "--no-fetch"]) is True      # giá trị của check_alignment
+    assert sync.main(["--stock-dir", str(stock), "--no-fetch"]) is True
     assert not (stock / "manifest.json").exists()

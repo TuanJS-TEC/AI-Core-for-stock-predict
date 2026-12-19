@@ -15,12 +15,11 @@ import time
 from .finhay import get
 from .stocksense import connect
 
-# The same line has a different key per statement layout: corporate, securities, bank.
 NET_PROFIT = ("loinhuansauthuethunhapdoanhnghiep", "lnsauthue", "loinhuansauthue")
 EQUITY = ("vonchusohuu_tong", "vonchusohuu")
 CHARTER = ("cophieuphothongcoquyenbieuquyet", "cophieuphothong", "vondieule")
-PAR = 10_000          # VND of charter capital per share
-PENDING = 1.10        # price adjustment / share growth above this: new shares not counted yet (smaller gaps are cash dividends)
+PAR = 10_000
+PENDING = 1.10
 
 
 def _flat(rows):
@@ -90,7 +89,7 @@ def push(pg, fetch=get, pause=0.5):
     a year's value the source stops serving is kept."""
     sent, failed = 0, []
     for (symbol,) in pg.execute("SELECT symbol FROM symbols WHERE is_enabled ORDER BY symbol").fetchall():
-        try:                                                  # one symbol must not stop the others
+        try:
             path = f"market/vn/equities/{symbol}"
             balance = fetch(f"{path}/financial-statements", statement="balance-sheet")
             sent += push_statements(pg, symbol, fetch(f"{path}/financial-statements", statement="income-statement"), balance)

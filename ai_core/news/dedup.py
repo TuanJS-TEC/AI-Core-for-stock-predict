@@ -4,7 +4,7 @@ import re
 import uuid
 from datetime import datetime, timedelta
 
-THRESHOLD = 0.8                 # Jaccard on word 5-shingles: >= repost; below = different analysis of same event
+THRESHOLD = 0.8
 WINDOW = timedelta(days=7)
 
 
@@ -26,7 +26,7 @@ def assign_clusters(c, threshold=THRESHOLD):
     rows = c.execute("""SELECT document_version_id vid, title, normalized_text txt, published_at pub,
                         version_first_seen_at seen, duplicate_cluster_id cid FROM document_version
                         ORDER BY COALESCE(published_at, version_first_seen_at), version_first_seen_at""").fetchall()
-    done, n = [], 0   # done: (time, shingles, cluster)
+    done, n = [], 0
     for r in rows:
         t = _dt(r["pub"] or r["seen"])
         sh = shingles(f"{r['title']} {r['txt']}")

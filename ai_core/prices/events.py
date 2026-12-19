@@ -36,7 +36,7 @@ def fetch(symbols, since="2020-01-01", pause=3.5):
     for s in symbols:
         c, raw, page = Company(symbol=s, source="vci"), [], 0
         while True:
-            for attempt in range(TRIES):     # the vendor answers 502 now and then
+            for attempt in range(TRIES):
                 try:
                     got = c._fetch_events(event_codes=",".join(CODES), from_date=since.replace("-", ""), page=page, size=PAGE)
                     break

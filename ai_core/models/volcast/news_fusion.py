@@ -10,7 +10,7 @@ import pandas as pd
 from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 
 from ai_core import paths
-from ai_core.models.mmf import evaluate as E   # torch-free: the date block bootstrap and the registered verdict scale
+from ai_core.models.mmf import evaluate as E
 from ai_core.news import storage
 from ai_core.news.pipeline import load_results
 from . import trial_forecast as tf
@@ -106,7 +106,7 @@ def main(argv=None):
         perm_rows.append({"h": h, "real": real["mean"], "perm_mean": np.mean(perm), "perm_sd": np.std(perm, ddof=1) if len(perm) > 1 else np.nan,
                           "perm_min": min(perm, default=np.nan), "perm_max": max(perm, default=np.nan), "perm_at_or_below_real": sum(p <= real["mean"] for p in perm)})
         for arm in ("price", "fusion"):
-            for f in folds:      # walk labels the frame itself, so it gets every row and drops the incomplete ones after
+            for f in folds:
                 gate += [{"arm": arm, **{k: r[k] for k in ("fold", "h", "model", "test_acc", "test_cov", "test_n", "rule_acc")}}
                          for r in V.walk(ds[f[0]], h, [f], feats=ARMS[arm])]
     for title, t in (("R6 (fusion - price) and the news-only arm", pd.DataFrame(main_rows)), ("per fold", pd.concat(folds_rows)),

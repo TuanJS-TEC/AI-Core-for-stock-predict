@@ -18,7 +18,7 @@ def test_normalize_sessions_dedups_same_day_with_different_hours_and_keeps_last(
     assert len(out) == 3
     assert out["time"].is_unique and out["time"].is_monotonic_increasing
     assert (out["time"].dt.hour == C.SESSION_HOUR_UTC).all() and str(out["time"].dt.tz) == "UTC"
-    assert out.loc[out["time"].dt.day == 16, "close"].item() == 2.5      # bản ghi sau (vnstock) được giữ
+    assert out.loc[out["time"].dt.day == 16, "close"].item() == 2.5
 
 
 def test_normalize_sessions_keeps_local_date_of_tz_aware_times():
@@ -36,7 +36,6 @@ def test_process_without_fetch_cleans_existing_duplicates(tmp_path):
     assert len(pq) == 3 and pq["time"].is_unique
     back = pd.read_csv(csv)
     assert list(back["time"]) == ["2026-10-15 07:00:00", "2026-10-16 07:00:00", "2026-10-19 07:00:00"]
-    # chạy lại không đổi gì (idempotent)
     S.process_stock_file(str(csv), str(tmp_path), update_csv=True, delay_between_calls=0, fetch=False)
     pd.testing.assert_frame_equal(pd.read_parquet(tmp_path / C.STOCK_FILE.format(ticker="AAA")), pq)
 
@@ -54,12 +53,12 @@ def test_merge_csv_utc_with_vnstock_ho_chi_minh_times(tmp_path, monkeypatch):
     csv = tmp_path / "AAA_stock.csv"
     frame(["2026-10-21 07:00:00", "2026-10-22 07:00:00", "2026-10-23 07:00:00"], [1.0, 2.0, 3.0]).to_csv(csv, index=False)
     t = pd.to_datetime(["2026-10-23 07:00:00", "2026-10-26 07:00:00"]).tz_localize("Asia/Ho_Chi_Minh")
-    monkeypatch.setattr(S, "fetch_latest_ohlcv", lambda *a, **k: frame(t, [3.004, 3.1]))   # chồng lấn lệch < SYNC_BASIS_TOL: cùng chuẩn giá
+    monkeypatch.setattr(S, "fetch_latest_ohlcv", lambda *a, **k: frame(t, [3.004, 3.1]))
     S.process_stock_file(str(csv), str(tmp_path), update_csv=True, delay_between_calls=0, fetch=True)
     pq = pd.read_parquet(tmp_path / C.STOCK_FILE.format(ticker="AAA"))
     assert [str(d.date()) for d in pq["time"]] == ["2026-10-21", "2026-10-22", "2026-10-23", "2026-10-26"]
     assert (pq["time"].dt.hour == C.SESSION_HOUR_UTC).all()
-    assert pq["close"].tolist() == [1.0, 2.0, 3.004, 3.1]             # phiên trùng lấy bản vnstock
+    assert pq["close"].tolist() == [1.0, 2.0, 3.004, 3.1]
 
 
 def test_wall_clock_accepts_mixed_object_column():
@@ -86,12 +85,11 @@ def test_overlap_mismatch_triggers_full_refetch(tmp_path, monkeypatch):
     stored = frame(["2026-10-26 07:00:00", "2026-10-27 07:00:00"], [33.8, 33.55])
     full = frame(["2026-10-26 07:00:00", "2026-10-27 07:00:00", "2026-10-28 07:00:00"], [22.55, 22.38, 22.35])
     calls, pq = _run(tmp_path, monkeypatch, stored, lambda s: full[full.time >= s].reset_index(drop=True))
-    assert calls == ["2026-10-26", "2026-10-26"]                  # overlap start (< 20 sessions stored = first day), then full
+    assert calls == ["2026-10-26", "2026-10-26"]
     assert list(pq.close) == [22.55, 22.38, 22.35]
 
 
 def test_big_move_after_merge_triggers_full_refetch(tmp_path, monkeypatch):
-    # overlap 2026-10-27 matches (33.55) but 10-28 = 22.35 (-33%): the new rows sit on another basis
     stored = frame(["2026-10-26 07:00:00", "2026-10-27 07:00:00"], [33.8, 33.55])
     inc = frame(["2026-10-27 07:00:00", "2026-10-28 07:00:00"], [33.55, 22.35])
     full = frame(["2026-10-26 07:00:00", "2026-10-27 07:00:00", "2026-10-28 07:00:00"], [22.55, 22.38, 22.35])
@@ -110,7 +108,6 @@ def test_consistent_update_fetches_once(tmp_path, monkeypatch):
 
 
 def test_old_gap_does_not_refetch(tmp_path, monkeypatch):
-    # stored history already holds a >RET_BAND jump (missing sessions): not a basis change
     stored = frame(["2026-10-20 07:00:00", "2026-10-21 07:00:00", "2026-10-22 07:00:00"], [30.0, 33.0, 33.1])
     inc = frame(["2026-10-22 07:00:00", "2026-10-23 07:00:00"], [33.1, 33.2])
     calls, pq = _run(tmp_path, monkeypatch, stored, lambda s: inc)
@@ -126,8 +123,6 @@ def test_empty_fetch_keeps_data(tmp_path, monkeypatch):
 
 
 def test_empty_refetch_keeps_stored_data(tmp_path, monkeypatch, caplog):
-    # basis changed (overlap 10-27 mismatches) but the full refetch comes back empty (rate limit):
-    # the mixed series [33.8, 22.38, 22.35] must not be written; parquet and CSV keep the stored rows
     stored = frame(["2026-10-26 07:00:00", "2026-10-27 07:00:00"], [33.8, 33.55])
     inc = frame(["2026-10-27 07:00:00", "2026-10-28 07:00:00"], [22.38, 22.35])
     seq = iter([inc, pd.DataFrame()])
@@ -159,7 +154,7 @@ def test_refetch_sleeps_before_next_call(tmp_path, monkeypatch):
     full = frame(["2026-10-26 07:00:00", "2026-10-27 07:00:00", "2026-10-28 07:00:00"], [22.55, 22.38, 22.35])
     monkeypatch.setattr(S, "fetch_latest_ohlcv", lambda sym, start_date, end_date, **k: full[full.time >= start_date].reset_index(drop=True))
     S.process_stock_file(str(csv), str(tmp_path), delay_between_calls=0.5)
-    assert slept == [0.5, 0.5]                                     # one pause per vnstock call
+    assert slept == [0.5, 0.5]
 
 
 def _run_full(tmp_path, monkeypatch, responder):
@@ -179,7 +174,7 @@ def _run_full(tmp_path, monkeypatch, responder):
 def test_full_refresh_replaces_history(tmp_path, monkeypatch):
     full = frame(["2026-10-26 07:00:00", "2026-10-27 07:00:00", "2026-10-28 07:00:00"], [22.55, 22.38, 22.35])
     calls, pq = _run_full(tmp_path, monkeypatch, lambda: full)
-    assert calls == ["2026-10-26"]                                # one fetch, from the first stored day
+    assert calls == ["2026-10-26"]
     assert list(pq.close) == [22.55, 22.38, 22.35]
 
 
@@ -190,7 +185,6 @@ def test_full_refresh_empty_keeps_data(tmp_path, monkeypatch):
 
 
 def test_full_refresh_truncated_keeps_data(tmp_path, monkeypatch, caplog):
-    # the stored history starts 10-26; a refetch that starts weeks later must not replace it
     stored = frame(["2026-09-28 07:00:00", "2026-10-26 07:00:00", "2026-10-27 07:00:00"], [33.0, 33.8, 33.55])
     csv = tmp_path / "AAA_stock.csv"
     stored.to_csv(csv, index=False)
@@ -340,13 +334,13 @@ def _full_refresh_with_bad_rows(tmp_path, monkeypatch, volumes):
 
 
 def test_full_refetch_all_rows_invalid_keeps_stored_data(tmp_path, monkeypatch, caplog):
-    pq = _full_refresh_with_bad_rows(tmp_path, monkeypatch, [None, None, None])     # clean_types drops every row
+    pq = _full_refresh_with_bad_rows(tmp_path, monkeypatch, [None, None, None])
     assert list(pq.close) == [33.8, 33.55, 22.35]
     assert any(r.levelname == "ERROR" for r in caplog.records)
 
 
 def test_full_refetch_losing_a_mid_row_keeps_stored_data(tmp_path, monkeypatch):
-    pq = _full_refresh_with_bad_rows(tmp_path, monkeypatch, [100, None, 100])        # would drop 10-27 for good
+    pq = _full_refresh_with_bad_rows(tmp_path, monkeypatch, [100, None, 100])
     assert list(pq.close) == [33.8, 33.55, 22.35]
 
 
